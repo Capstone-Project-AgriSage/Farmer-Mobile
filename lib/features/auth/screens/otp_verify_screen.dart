@@ -18,17 +18,23 @@ enum VerifyChannel { phone, email }
 
 /// Xác minh số điện thoại (OTP 6 số qua SMS) hoặc email (mã dán từ thư).
 /// Cần đăng nhập. Vào màn là tự gửi mã; backend giới hạn gửi lại 60 giây.
+///
+/// [required]: router đưa nông dân có số chưa xác minh vào đây (từ 30/11/2026) và giữ ở
+/// đây cho tới khi xác minh xong: không có nút quay lại, chỉ có "Đăng xuất"; xác minh xong
+/// thì vào Trang chủ.
 class OtpVerifyScreen extends ConsumerStatefulWidget {
   const OtpVerifyScreen({
     super.key,
     required this.destination,
     this.channel = VerifyChannel.phone,
+    this.required = false,
     @visibleForTesting this.resendSeconds = 60,
   });
 
   /// Số điện thoại hoặc email đang xác minh (chỉ để hiển thị).
   final String destination;
   final VerifyChannel channel;
+  final bool required;
   final int resendSeconds;
 
   @override
@@ -111,7 +117,12 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
             : 'Đã xác minh email.'),
       ));
       if (!mounted) return;
-      context.canPop() ? context.pop() : context.go(AppRoutes.profile);
+      if (widget.required) {
+        // Router chỉ chạy lại khi trạng thái phiên đổi; cờ đã xác minh vừa đổi nên tự vào Trang chủ.
+        context.go(AppRoutes.home);
+      } else {
+        context.canPop() ? context.pop() : context.go(AppRoutes.profile);
+      }
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -119,12 +130,34 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
     }
   }
 
+  Future<void> _logout() async {
+    await ref.read(authControllerProvider).logout();
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      // Bắt buộc: nút Back của máy không đưa nông dân vào app khi chưa xác minh.
+      canPop: !widget.required,
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: Text(_isPhone ? 'Xác minh số điện thoại' : 'Xác minh email'),
+        automaticallyImplyLeading: !widget.required,
+        actions: widget.required
+            ? [
+                TextButton(
+                  key: const Key('verify_logout'),
+                  onPressed: _logout,
+                  child: const Text('Đăng xuất'),
+                ),
+              ]
+            : null,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -142,6 +175,14 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
                     : 'Mã xác nhận được gửi đến email\n${widget.destination}',
                 style: AppTextStyles.bodySmall,
               ),
+              if (widget.required) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Bác cần xác minh số điện thoại trước khi dùng AgriSage, để nhận tin giao hàng và nhắc nợ đúng số.',
+                  key: const Key('verify_required_note'),
+                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
               const SizedBox(height: 32),
               TextFormField(
                 key: const Key('verify_code'),
@@ -180,7 +221,9 @@ class _OtpVerifyScreenState extends ConsumerState<OtpVerifyScreen> {
               ),
               if (_error.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                AuthBanner(_error),
+                AuthBanner(widget.required && !_sentOk
+                    ? '$_error Nếu vẫn không nhận được mã, bác liên hệ cửa hàng.'
+                    : _error),
               ] else if (_sentOk) ...[
                 const SizedBox(height: 16),
                 const AuthBanner('Đã gửi mã. Vui lòng kiểm tra tin nhắn.',

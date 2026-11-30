@@ -132,6 +132,108 @@ void main() {
     });
   });
 
+  // Từ 30/11/2026: router giữ nông dân chưa xác minh SĐT ở đây cho tới khi nhập đúng mã.
+  group('Bắt buộc xác minh SĐT', () {
+    const gate = '/otp-verify?channel=phone&to=0912345678&required=1';
+    SessionUser unverified() => SessionUser.fromJson(meJson(phoneVerified: false));
+
+    testWidgets('không có nút quay lại, nút Back của máy không thoát, có lời nhắc',
+        (tester) async {
+      final h = AppHarness()..signIn(user: unverified());
+      await h.pump(tester, initial: '/home');
+      await tester.pump();
+
+      expect(h.location, gate);
+      expect(h.repo.calls, ['requestPhone']); // tự gửi mã
+      expect(find.byType(BackButton), findsNothing);
+      expect(field('verify_required_note'), findsOneWidget);
+      expect(field('verify_logout'), findsOneWidget);
+
+      await tester.binding.handlePopRoute(); // nút Back Android
+      await tester.pump();
+      expect(h.location, gate);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('nhập đúng mã: tải lại user rồi vào Trang chủ', (tester) async {
+      final h = AppHarness()..signIn(user: unverified());
+      h.repo.onMe = () async => SessionUser.fromJson(meJson());
+      await h.pump(tester, initial: '/home');
+      await tester.pump();
+
+      await enter(tester, 'verify_code', '123456');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Xác nhận'));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      expect(h.repo.calls, containsAllInOrder(['confirmPhone:123456', 'me']));
+      expect(h.session.user?.phoneVerified, isTrue);
+      expect(h.location, '/home');
+      expect(find.text('HOME'), findsOneWidget);
+    });
+
+    testWidgets('mã sai: ở lại màn nhập mã', (tester) async {
+      final h = AppHarness()..signIn(user: unverified());
+      h.repo.onConfirmPhone = () async => throw const ApiException(
+          kind: ApiErrorKind.businessRule,
+          statusCode: 422,
+          message: 'Mã OTP không đúng hoặc đã hết hạn.');
+      await h.pump(tester, initial: '/home');
+      await tester.pump();
+
+      await enter(tester, 'verify_code', '000000');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Xác nhận'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Mã OTP không đúng hoặc đã hết hạn.'), findsOneWidget);
+      expect(h.location, gate);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('không gửi được mã (503): báo lỗi kèm lời khuyên liên hệ cửa hàng',
+        (tester) async {
+      final h = AppHarness()..signIn(user: unverified());
+      h.repo.onRequestPhone =
+          () async => throw _unavailable('Hiện chưa gửi được mã qua SMS.');
+      await h.pump(tester, initial: '/home');
+      await tester.pump();
+
+      expect(
+          find.text(
+              'Hiện chưa gửi được mã qua SMS. Nếu vẫn không nhận được mã, bác liên hệ cửa hàng.'),
+          findsOneWidget);
+      expect(
+          tester.widget<TextButton>(field('verify_resend')).onPressed, isNotNull);
+      expect(field('verify_logout'), findsOneWidget);
+    });
+
+    testWidgets('Đăng xuất: về màn chào, xoá token', (tester) async {
+      final h = AppHarness()..signIn(user: unverified());
+      h.storage.tokens = fakeAuthResult().tokens;
+      await h.pump(tester, initial: '/home');
+      await tester.pump();
+
+      await tester.tap(field('verify_logout'));
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      expect(h.location, '/welcome');
+      expect(h.storage.tokens, isNull);
+      expect(h.session.isAuthenticated, isFalse);
+    });
+
+    testWidgets('mở từ Hồ sơ (không bắt buộc) thì không có nút Đăng xuất hay lời nhắc',
+        (tester) async {
+      final h = AppHarness()..signIn();
+      await h.pump(tester, initial: _phoneRoute);
+      await tester.pump();
+      expect(field('verify_logout'), findsNothing);
+      expect(field('verify_required_note'), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+    });
+  });
+
   group('Email (dán mã)', () {
     final token = '${'a1' * 16}.${'A' * 43}';
 

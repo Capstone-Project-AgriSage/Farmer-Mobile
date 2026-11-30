@@ -79,9 +79,11 @@ Map<String, dynamic> authJson({
       },
     };
 
+/// Mặc định đã xác minh SĐT: từ 30/11/2026 router giữ người chưa xác minh ở màn nhập mã, nên
+/// test nào cần người chưa xác minh thì truyền `phoneVerified: false`.
 Map<String, dynamic> meJson({
   String role = 'FARMER',
-  bool phoneVerified = false,
+  bool phoneVerified = true,
   bool emailVerified = false,
   String? email,
 }) =>

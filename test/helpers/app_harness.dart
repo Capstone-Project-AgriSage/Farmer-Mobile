@@ -181,7 +181,7 @@ class AppHarness {
       initialLocation: initial,
       refreshListenable: refresh,
       redirect: (context, state) =>
-          authRedirect(session.status, state.uri.toString()),
+          authRedirect(session.status, state.uri.toString(), user: session.user),
       routes: [
         GoRoute(path: AppRoutes.splash, builder: (_, __) => const SplashScreen()),
         GoRoute(
@@ -205,6 +205,7 @@ class AppHarness {
             channel: s.uri.queryParameters['channel'] == 'email'
                 ? VerifyChannel.email
                 : VerifyChannel.phone,
+            required: s.uri.queryParameters['required'] == '1',
             resendSeconds: 3,
           ),
         ),
