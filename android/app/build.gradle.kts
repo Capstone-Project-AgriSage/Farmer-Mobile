@@ -1,3 +1,19 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+// Release signing. android/key.properties (never committed: android/.gitignore) names the upload keystore:
+//   storeFile=<absolute path to the .jks>
+//   storePassword=...
+//   keyAlias=...
+//   keyPassword=...
+// Without that file a release build is signed with the debug key, as before, so `flutter run --release` still works on
+// any machine. Only the APK handed to farmers is built with the real key; keep the keystore and its passwords safe:
+// an app signed with another key cannot update this one (farmers would have to uninstall it first).
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) FileInputStream(keystorePropertiesFile).use { load(it) }
+}
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -28,11 +44,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystorePropertiesFile.exists()) "release" else "debug")
         }
     }
 }

@@ -1,0 +1,6 @@
+{
+  "API_BASE_URL": "https://agrisage-api.54-66-107-95.sslip.io",
+  "PAYOS_RETURN_PATH": "/payments/payos/return",
+  "PAYOS_CANCEL_PATH": "/payments/payos/cancel",
+  "SHOW_DEV_TOOLS": "false"
+}

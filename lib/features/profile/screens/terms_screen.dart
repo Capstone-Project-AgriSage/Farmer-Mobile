@@ -32,16 +32,17 @@ class TermsScreen extends StatelessWidget {
             ),
             _buildSection(
               '3. Công nợ và Thanh toán',
-              'Bạn chỉ mua ghi nợ được khi cửa hàng đã cấp hạn mức tín dụng cho bạn. Số nợ, hạn trả và các khoản thanh toán do cửa hàng và hệ thống ghi nhận; nếu thấy sai lệch, bạn có thể khiếu nại ngay trong ứng dụng. AgriSage chỉ đóng vai trò ghi nhận và nhắc nhở, không chịu trách nhiệm giải quyết tranh chấp tài chính.',
+              'Bạn chỉ mua ghi nợ được khi cửa hàng đã cấp hạn mức tín dụng cho bạn. Số nợ, hạn trả và các khoản thanh toán do cửa hàng và hệ thống ghi nhận; nếu thấy sai lệch, bạn có thể khiếu nại ngay trong ứng dụng. AgriSage chỉ đóng vai trò ghi nhận và nhắc nhở, không tự tính lãi, phí hay tiền phạt. Tiền đã trả qua payOS không tự hoàn: khi cần, cửa hàng hoàn trực tiếp cho bạn.',
             ),
             _buildSection(
               '4. Tính năng khám cây',
-              'Ảnh lá cây và ghi chú bạn gửi được chuyển tới dịch vụ AI bên ngoài để phân tích tự động; kết quả và sản phẩm gợi ý là dự đoán của AI, có thể chưa chính xác và chỉ mang tính chất tham khảo, không thay thế tư vấn của cán bộ kỹ thuật. Bạn nên đọc kỹ nhãn thuốc và hỏi thêm cửa hàng trước khi quyết định mua và dùng thuốc.',
+              'Ảnh cây trồng và ghi chú bạn gửi được chuyển tới dịch vụ AI để phân tích tự động (Google Gemini hoặc Anthropic Claude; với thanh long là mô hình riêng của AgriSage); kết quả và sản phẩm gợi ý là dự đoán của AI, có thể chưa chính xác và chỉ mang tính chất tham khảo, không thay thế tư vấn của cán bộ kỹ thuật. Bạn nên đọc kỹ nhãn thuốc và hỏi thêm cửa hàng trước khi quyết định mua và dùng thuốc.',
             ),
             const SizedBox(height: 24),
             Center(
               child: Text(
-                'Cập nhật lần cuối: 12/10/2026',
+                'Cập nhật lần cuối: 30/11/2026. Bản đầy đủ: web AgriSage, mục "Chính sách & điều khoản".',
+                textAlign: TextAlign.center,
                 style: AppTextStyles.caption.copyWith(color: AppColors.textMuted),
               ),
             ),

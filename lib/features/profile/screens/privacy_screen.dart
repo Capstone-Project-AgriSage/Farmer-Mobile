@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 
+/// Short version of the privacy and permission parts of the farmer web's /chinh-sach page: change both together.
 class PrivacyScreen extends StatelessWidget {
   const PrivacyScreen({super.key});
 
@@ -27,7 +28,7 @@ class PrivacyScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'AgriSage cam kết bảo vệ thông tin cá nhân và dữ liệu nông nghiệp của bạn.',
+                      'Bản tóm tắt, cập nhật 30/11/2026. Bản đầy đủ nằm trên web AgriSage, mục "Chính sách & điều khoản".',
                       style: AppTextStyles.bodySmall.copyWith(color: const Color(0xFF1B5E20), fontWeight: FontWeight.w600, height: 1.4),
                     ),
                   ),
@@ -37,17 +38,28 @@ class PrivacyScreen extends StatelessWidget {
             const SizedBox(height: 24),
             _buildSection(
               '1. Dữ liệu chúng tôi thu thập',
-              '• Thông tin cá nhân: Họ tên, số điện thoại, địa chỉ khi bạn đăng ký.\n'
-              '• Dữ liệu giao dịch: Đơn hàng, lịch sử công nợ giữa bạn và đại lý.\n'
-              '• Dữ liệu hình ảnh: Ảnh lá cây, đồng ruộng khi bạn sử dụng tính năng AI.',
+              '• Tài khoản: họ tên, số điện thoại, email (nếu có). Mật khẩu chỉ được lưu dưới dạng băm, không ai đọc được mật khẩu gốc.\n'
+              '• Địa chỉ giao hàng. Toạ độ chỉ được lưu khi bạn bấm "Dùng vị trí hiện tại".\n'
+              '• Đơn hàng, thanh toán, hoá đơn, đổi trả, hạn mức mua chịu và sổ nợ.\n'
+              '• Ảnh cây trồng, loại cây và ghi chú khi bạn chẩn đoán.',
             ),
             _buildSection(
-              '2. Cách sử dụng dữ liệu',
-              'AgriSage sử dụng thông tin để quản lý tài khoản, hỗ trợ giao dịch mua bán, và nhắc nhở công nợ. Riêng hình ảnh cây trồng được dùng để phân tích bệnh và có thể được ẩn danh để huấn luyện AI tốt hơn.',
+              '2. Dữ liệu được gửi cho ai',
+              'Đại lý (cửa hàng) quản lý tài khoản và giao dịch của bạn. Ngoài Đại lý, dữ liệu chỉ đi tới dịch vụ cần thiết: '
+              'Supabase (lưu trữ), Google Gemini hoặc Anthropic Claude (chỉ ảnh, loại cây và ghi chú, để nhận diện bệnh; thanh long '
+              'dùng mô hình riêng của AgriSage), payOS (số tiền và mã thanh toán), dịch vụ SMS (mã xác minh, nhắc nợ). '
+              'AgriSage không bán dữ liệu của bạn và hiện không dùng ảnh của bạn để huấn luyện AI.',
             ),
             _buildSection(
-              '3. Chia sẻ thông tin',
-              'Thông tin cá nhân và công nợ của bạn chỉ được chia sẻ duy nhất với Đại lý mà bạn kết nối. Chúng tôi tuyệt đối không bán dữ liệu cho bên thứ ba.',
+              '3. Quyền của bạn',
+              'Sửa hồ sơ, địa chỉ và mật khẩu trong mục Tài khoản. Muốn biết cửa hàng đang lưu gì về bạn, sửa, ngừng xử lý dữ liệu '
+              'hoặc khoá tài khoản, bạn liên hệ Đại lý.',
+            ),
+            _buildSection(
+              '4. Quyền ứng dụng xin',
+              '• Vị trí: chỉ khi bạn bấm "Dùng vị trí hiện tại" lúc nhập địa chỉ; ứng dụng không theo dõi vị trí của bạn.\n'
+              '• Camera, thư viện ảnh: mở khi bạn chụp hoặc chọn ảnh để chẩn đoán; chỉ ảnh bạn chọn được gửi đi.\n'
+              '• Internet: để kết nối máy chủ AgriSage.',
             ),
             const SizedBox(height: 40),
           ],
