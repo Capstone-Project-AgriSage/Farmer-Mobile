@@ -64,7 +64,8 @@ void main() {
       expect(find.textContaining('cửa hàng đã cấp hạn mức tín dụng'), findsOneWidget);
       expect(find.textContaining('của cả nông dân và đại lý'), findsNothing);
       // Ảnh và ghi chú rời khỏi máy chủ của cửa hàng (dịch vụ AI bên ngoài, AI_DIAGNOSIS.md 2.2): điều khoản phải nói rõ.
-      expect(find.textContaining('Ảnh lá cây và ghi chú bạn gửi được chuyển tới dịch vụ AI bên ngoài để phân tích tự động'), findsOneWidget);
+      expect(find.textContaining('Ảnh cây trồng và ghi chú bạn gửi được chuyển tới dịch vụ AI để phân tích tự động'), findsOneWidget);
+      expect(find.textContaining('không tự tính lãi, phí hay tiền phạt'), findsOneWidget);
       expect(find.textContaining('có thể chưa chính xác'), findsOneWidget);
       expect(find.textContaining('chuyên gia'), findsNothing);
     });
@@ -74,6 +75,9 @@ void main() {
       await h.pump(tester, initial: '/profile/privacy');
       await tester.pumpAndSettle();
       expect(find.text('Chính sách bảo mật'), findsWidgets);
+      // Ảnh đi tới dịch vụ AI bên ngoài: chính sách phải nói rõ, không được ghi "chỉ chia sẻ với Đại lý".
+      expect(find.textContaining('Google Gemini hoặc Anthropic Claude'), findsOneWidget);
+      expect(find.textContaining('chỉ được chia sẻ duy nhất'), findsNothing);
     });
   });
 
