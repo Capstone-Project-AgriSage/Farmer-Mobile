@@ -91,6 +91,32 @@ void main() {
     expect(h.storage.tokens?.refreshToken, 'ref1');
   });
 
+  testWidgets('đăng ký xong mà SĐT chưa xác minh: vào màn nhập mã, nhập đúng thì vào Home',
+      (tester) async {
+    final h = AppHarness();
+    h.repo.onRegister = () async => fakeAuthResult();
+    h.repo.onMe = () async => SessionUser.fromJson(meJson(phoneVerified: false));
+    await h.pump(tester, initial: '/register');
+
+    await fillValid(tester);
+    await submit(tester);
+    await tester.pump();
+    await tester.pump();
+
+    expect(h.location, '/otp-verify?channel=phone&to=0912345678&required=1');
+    expect(find.text('HOME'), findsNothing);
+    expect(h.repo.calls, contains('requestPhone'));
+
+    h.repo.onMe = () async => SessionUser.fromJson(meJson());
+    await enter(tester, 'verify_code', '654321');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Xác nhận'));
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    expect(h.location, '/home');
+    expect(find.text('HOME'), findsOneWidget);
+  });
+
   testWidgets('trùng SĐT/email (409): hiện lỗi, ở lại màn, giữ dữ liệu đã nhập',
       (tester) async {
     final h = AppHarness();

@@ -140,18 +140,32 @@ const _authFlowRoutes = {
   AppRoutes.resetPassword,
 };
 
+/// Màn xác minh số điện thoại bắt buộc (không quay lại được, có nút Đăng xuất).
+String requiredPhoneVerificationPath(String phone) =>
+    '${AppRoutes.otpVerify}?channel=phone&to=${Uri.encodeQueryComponent(phone)}&required=1';
+
 /// Router guard. Trả về đường dẫn cần chuyển tới, hoặc null nếu giữ nguyên.
 /// - Chưa biết trạng thái (đang khởi động): chỉ ở splash.
 /// - Chưa đăng nhập: chỉ vào được các màn công khai, còn lại về Welcome.
+/// - Đã đăng nhập nhưng số điện thoại chưa xác minh (từ 30/11/2026, tài khoản mới
+///   lẫn cũ): chỉ ở màn xác minh bắt buộc cho tới khi xác minh xong.
 /// - Đã đăng nhập: không ở lại các màn đăng nhập/giới thiệu.
-String? authRedirect(SessionStatus status, String location) {
-  final path = Uri.parse(location).path;
+String? authRedirect(SessionStatus status, String location, {SessionUser? user}) {
+  final uri = Uri.parse(location);
+  final path = uri.path;
   switch (status) {
     case SessionStatus.unknown:
       return path == AppRoutes.splash ? null : AppRoutes.splash;
     case SessionStatus.unauthenticated:
       return _authFlowRoutes.contains(path) ? null : AppRoutes.welcome;
     case SessionStatus.authenticated:
+      final phone = user?.phoneNumber?.trim() ?? '';
+      if (user != null && phone.isNotEmpty && !user.phoneVerified) {
+        final onRequiredScreen = path == AppRoutes.otpVerify &&
+            uri.queryParameters['required'] == '1' &&
+            uri.queryParameters['channel'] == 'phone';
+        return onRequiredScreen ? null : requiredPhoneVerificationPath(phone);
+      }
       return _authFlowRoutes.contains(path) ? AppRoutes.home : null;
   }
 }
@@ -176,6 +190,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) => authRedirect(
       ref.read(sessionProvider).status,
       state.uri.toString(),
+      user: ref.read(sessionProvider).user,
     ),
     routes: [
       // ── Auth flows (no bottom nav) ────────────────────────────
@@ -206,6 +221,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           channel: state.uri.queryParameters['channel'] == 'email'
               ? VerifyChannel.email
               : VerifyChannel.phone,
+          required: state.uri.queryParameters['required'] == '1',
         ),
       ),
       GoRoute(

@@ -209,17 +209,21 @@ void main() {
       expect(h.storage.tokens, isNull);
     });
 
-    testWidgets('chưa xác minh SĐT: có mục "Xác minh số điện thoại"; đã xác minh: ẩn',
+    testWidgets('chưa xác minh SĐT: không vào được Hồ sơ mà bị đưa tới màn nhập mã',
         (tester) async {
-      final h = AppHarness()..signIn();
+      final h = AppHarness()
+        ..signIn(user: SessionUser.fromJson(meJson(phoneVerified: false)));
       await h.pump(tester, initial: '/profile');
-      await tester.pumpAndSettle();
-      expect(find.text('Xác minh số điện thoại'), findsOneWidget);
-      expect(find.text('Xác minh email'), findsNothing); // không có email
+      await tester.pump();
+      expect(h.location, '/otp-verify?channel=phone&to=0912345678&required=1');
+      await tester.pump(const Duration(seconds: 4)); // dọn đếm ngược gửi lại
+    });
 
-      h.signIn(
-          user: SessionUser.fromJson(
-              meJson(phoneVerified: true, email: 'a@b.com')));
+    testWidgets('đã xác minh SĐT: Hồ sơ không còn mục xác minh SĐT, còn mục email',
+        (tester) async {
+      final h = AppHarness()
+        ..signIn(user: SessionUser.fromJson(meJson(email: 'a@b.com')));
+      await h.pump(tester, initial: '/profile');
       await tester.pumpAndSettle();
       expect(find.text('Xác minh số điện thoại'), findsNothing);
       expect(find.text('Xác minh email'), findsOneWidget);

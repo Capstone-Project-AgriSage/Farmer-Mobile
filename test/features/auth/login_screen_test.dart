@@ -92,6 +92,25 @@ void main() {
     expect(h.repo.lastIdentifier, '0912 345 678');
   });
 
+  testWidgets('tài khoản cũ chưa xác minh SĐT: đăng nhập xong vào màn nhập mã', (tester) async {
+    final h = AppHarness();
+    h.repo.onLogin = (_, __) async => fakeAuthResult();
+    h.repo.onMe = () async => SessionUser.fromJson(meJson(phoneVerified: false));
+    await h.pump(tester, initial: '/login');
+    h.signOut();
+    await tester.pumpAndSettle();
+
+    await enter(tester, 'login_identifier', '0912345678');
+    await enter(tester, 'login_password', 'matkhau123');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Đăng nhập'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(h.location, '/otp-verify?channel=phone&to=0912345678&required=1');
+    expect(find.text('HOME'), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('bỏ tick "Ghi nhớ" thì không lưu token xuống máy', (tester) async {
     final h = AppHarness();
     h.repo.onLogin = (_, __) async => fakeAuthResult();

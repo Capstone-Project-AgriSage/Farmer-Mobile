@@ -281,6 +281,51 @@ void main() {
       expect(authRedirect(SessionStatus.unauthenticated, '/login?x=1'), isNull);
       expect(authRedirect(SessionStatus.authenticated, '/login?x=1'), '/home');
     });
+
+    // Từ 30/11/2026: có SĐT mà chưa xác minh thì chỉ được ở màn nhập mã (chế độ bắt buộc).
+    group('chưa xác minh SĐT', () {
+      final unverified = SessionUser.fromJson(meJson(phoneVerified: false));
+      const gate = '/otp-verify?channel=phone&to=0912345678&required=1';
+
+      test('mọi màn (kể cả màn auth và màn xác minh email) đều về màn nhập mã', () {
+        for (final p in [
+          '/', '/welcome', '/login', '/register', '/home', '/profile', '/cart',
+          '/orders/1', '/ai-scan', '/otp-verify?channel=email&to=a%40b.com',
+          '/otp-verify?channel=phone&to=0912345678', // thiếu required=1
+        ]) {
+          expect(authRedirect(SessionStatus.authenticated, p, user: unverified), gate,
+              reason: p);
+        }
+      });
+
+      test('đang ở màn nhập mã bắt buộc thì ở yên', () {
+        expect(authRedirect(SessionStatus.authenticated, gate, user: unverified), isNull);
+      });
+
+      test('số có ký tự đặc biệt được mã hoá trong đường dẫn', () {
+        final user = SessionUser.fromJson(
+            {...meJson(phoneVerified: false), 'phoneNumber': '+84 912 345 678'});
+        expect(authRedirect(SessionStatus.authenticated, '/home', user: user),
+            '/otp-verify?channel=phone&to=%2B84+912+345+678&required=1');
+      });
+
+      test('đã xác minh hoặc không có SĐT thì không chặn', () {
+        final verified = SessionUser.fromJson(meJson());
+        final noPhone = SessionUser.fromJson(
+            {...meJson(phoneVerified: false), 'phoneNumber': null});
+        for (final user in [verified, noPhone]) {
+          expect(authRedirect(SessionStatus.authenticated, '/home', user: user), isNull);
+          expect(authRedirect(SessionStatus.authenticated, '/login', user: user), '/home');
+        }
+      });
+
+      test('chưa đăng nhập: cổng không áp dụng, vẫn về /welcome', () {
+        expect(authRedirect(SessionStatus.unauthenticated, '/home', user: unverified),
+            '/welcome');
+        expect(authRedirect(SessionStatus.unauthenticated, gate, user: unverified),
+            '/welcome');
+      });
+    });
   });
 }
 
