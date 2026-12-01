@@ -31,6 +31,10 @@ class ReturnRepository {
     required String orderId,
     required List<ReturnLineRequest> lines,
     String? note,
+    // FLOW_4 §6: cửa hàng cử nhân viên đến lấy tại [pickupAddressId] (một địa chỉ trong sổ địa chỉ của bác),
+    // hoặc bác tự mang đến (STORE_DROP_OFF, không có địa chỉ).
+    String collectionMethod = ReturnCollection.storeDropOff,
+    String? pickupAddressId,
   }) =>
       apiCall(
         () async {
@@ -41,6 +45,8 @@ class ReturnRepository {
               'orderId': orderId,
               'items': [for (final l in lines) l.toJson()],
               if (n != null && n.isNotEmpty) 'note': n,
+              'collectionMethod': collectionMethod,
+              if (collectionMethod == ReturnCollection.staffPickup) 'pickupAddressId': pickupAddressId,
             },
           );
           return ReturnDetail.fromJson(res.data!);
@@ -57,6 +63,10 @@ class ReturnRepository {
               return e.withMessage(
                   'Hàng này chưa được giao hoặc đã trả hết, không thể yêu cầu trả.');
             }
+          }
+          if (d.contains('saved addresses') || d.contains('pickup address')) {
+            return e.withMessage(
+                'Địa chỉ lấy hàng không còn trong sổ địa chỉ. Vui lòng chọn lại địa chỉ.');
           }
           if (e.statusCode == 400) {
             return e.withMessage(

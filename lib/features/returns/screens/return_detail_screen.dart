@@ -96,6 +96,14 @@ class _ReturnDetailScreenState extends ConsumerState<ReturnDetailScreen> {
             children: [
               _Header(detail: r),
               const SizedBox(height: 12),
+              if (ReturnPickupView.shows(r)) ...[
+                SectionCard(
+                  icon: Icons.local_shipping_outlined,
+                  title: 'Lấy hàng',
+                  child: ReturnPickupView(detail: r),
+                ),
+                const SizedBox(height: 12),
+              ],
               SectionCard(
                 icon: Icons.timeline,
                 title: 'Tiến trình',
@@ -201,7 +209,7 @@ class _Header extends StatelessWidget {
               key: const Key('return_status'),
               style: AppTextStyles.h3.copyWith(color: fg)),
           const SizedBox(height: 6),
-          Text(ReturnStatus.hint(detail.status),
+          Text(detail.hint,
               style: AppTextStyles.bodySmall.copyWith(color: fg)),
           const SizedBox(height: 8),
           InkWell(
@@ -444,6 +452,83 @@ class _CancelDialogState extends State<_CancelDialog> {
           style: ElevatedButton.styleFrom(minimumSize: const Size(100, 44)),
           child: const Text('Huỷ yêu cầu'),
         ),
+      ],
+    );
+  }
+}
+
+/// Cửa hàng cử nhân viên đến lấy hàng trả (FLOW_4 §6): ở đâu, ai đến, lúc nào, và các lượt trước.
+class ReturnPickupView extends StatelessWidget {
+  const ReturnPickupView({super.key, required this.detail});
+
+  final ReturnDetail detail;
+
+  /// Khi cửa hàng đến lấy, hoặc khi đã từng có lượt đi lấy (kể cả khi sau đó đổi sang tự mang đến).
+  static bool shows(ReturnDetail d) => d.collection.isStaffPickup || d.collection.pickups.isNotEmpty;
+
+  String _current() {
+    final c = detail.collection;
+    final p = c.latest;
+    final waiting = detail.status == ReturnStatus.requested || detail.status == ReturnStatus.approved;
+    if (!c.isStaffPickup) return 'Bạn tự mang hàng đến cửa hàng.';
+    return switch (p?.status) {
+      ReturnPickupInfo.assigned => p!.scheduledAt == null
+          ? 'Nhân viên ${p.staffName} sẽ đến lấy hàng. Cửa hàng sẽ gọi trước khi đến.'
+          : 'Nhân viên ${p.staffName} sẽ đến lấy hàng lúc ${formatDateTime(p.scheduledAt!)}.',
+      ReturnPickupInfo.pickedUp =>
+        'Nhân viên ${p!.staffName} đã lấy hàng${p.pickedUpAt == null ? '' : ' lúc ${formatDateTime(p.pickedUpAt!)}'}'
+            '${detail.status == ReturnStatus.approved ? ' và đang mang về cửa hàng.' : '.'}',
+      ReturnPickupInfo.failed when waiting =>
+        'Lần lấy hàng chưa thành công${p!.failureReason == null ? '' : ': ${p.failureReason}'}. Cửa hàng sẽ hẹn lại với bạn.',
+      ReturnPickupInfo.cancelled when waiting => 'Cửa hàng đang sắp xếp lại người đến lấy hàng.',
+      _ when detail.status == ReturnStatus.requested =>
+        'Sau khi cửa hàng đồng ý, nhân viên cửa hàng sẽ đến lấy hàng tại địa chỉ này.',
+      _ when waiting => 'Cửa hàng đang sắp xếp nhân viên đến lấy hàng.',
+      _ => 'Cửa hàng đã cử nhân viên đến lấy hàng.',
+    };
+  }
+
+  static String _attempt(ReturnPickupInfo p) => switch (p.status) {
+        ReturnPickupInfo.pickedUp =>
+          '${p.staffName}: đã lấy hàng${p.pickedUpAt == null ? '' : ' lúc ${formatDateTime(p.pickedUpAt!)}'}',
+        ReturnPickupInfo.failed =>
+          '${p.staffName}: không lấy được${p.failedAt == null ? '' : ' lúc ${formatDateTime(p.failedAt!)}'}'
+              '${p.failureReason == null ? '' : ' (${p.failureReason})'}',
+        ReturnPickupInfo.cancelled => '${p.staffName}: đã huỷ${p.cancelReason == null ? '' : ' (${p.cancelReason})'}',
+        _ => '${p.staffName}: đã phân công'
+            '${p.scheduledAt == null ? '' : ', hẹn ${formatDateTime(p.scheduledAt!)}'}',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = detail.collection;
+    final p = c.latest;
+    final earlier = c.pickups.length > 1 ? c.pickups.sublist(1) : const <ReturnPickupInfo>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (c.address != null) ...[
+          Text('Lấy hàng tại', style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+          Text(c.address!, key: const Key('return_pickup_address'), style: AppTextStyles.bodySmall),
+          const SizedBox(height: 8),
+        ],
+        Text(_current(), key: const Key('return_pickup_text'), style: AppTextStyles.bodyMedium),
+        if (p?.status == ReturnPickupInfo.assigned && (p!.staffPhone ?? '').isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text('Số điện thoại nhân viên: ${p.staffPhone}',
+              key: const Key('return_pickup_phone'),
+              style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+        ],
+        if (earlier.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text('Các lần trước', style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+          for (final e in earlier)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text('• ${_attempt(e)}',
+                  style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+            ),
+        ],
       ],
     );
   }
