@@ -59,6 +59,10 @@ import 'package:farmer_mobile/features/returns/data/return_repository.dart';
 import 'package:farmer_mobile/features/returns/screens/return_detail_screen.dart';
 import 'package:farmer_mobile/features/returns/screens/return_list_screen.dart';
 import 'package:farmer_mobile/features/returns/screens/return_request_screen.dart';
+import 'package:farmer_mobile/features/exchanges/data/exchange_repository.dart';
+import 'package:farmer_mobile/features/exchanges/screens/exchange_detail_screen.dart';
+import 'package:farmer_mobile/features/exchanges/screens/exchange_list_screen.dart';
+import 'package:farmer_mobile/features/exchanges/screens/exchange_request_screen.dart';
 import 'package:farmer_mobile/router/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,6 +76,7 @@ import 'debt_fakes.dart';
 import 'payment_test_support.dart';
 import 'diagnosis_fakes.dart';
 import 'return_fakes.dart';
+import 'exchange_fakes.dart';
 import 'notification_fakes.dart';
 import 'order_fakes.dart';
 import 'profile_fakes.dart';
@@ -102,6 +107,7 @@ class AppHarness {
       creditRepositoryProvider.overrideWithValue(credit),
       debtRepositoryProvider.overrideWithValue(debt),
       returnRepositoryProvider.overrideWithValue(returns),
+      exchangeRepositoryProvider.overrideWithValue(exchanges),
       notificationRepositoryProvider.overrideWithValue(notifications),
       diagnosisRepositoryProvider.overrideWithValue(diagnosis),
       advisoryRepositoryProvider.overrideWithValue(advisory),
@@ -126,6 +132,7 @@ class AppHarness {
   final FakeCreditRepository credit = FakeCreditRepository();
   final FakeDebtRepository debt = FakeDebtRepository();
   final FakeReturnRepository returns = FakeReturnRepository();
+  final FakeExchangeRepository exchanges = FakeExchangeRepository();
   final FakeNotificationRepository notifications = FakeNotificationRepository();
   final FakeDiagnosisRepository diagnosis = FakeDiagnosisRepository();
   final FakeAdvisoryRepository advisory = FakeAdvisoryRepository();
@@ -258,6 +265,10 @@ class AppHarness {
           builder: (_, s) => ReturnRequestScreen(orderId: s.pathParameters['id']!),
         ),
         GoRoute(
+          path: '/orders/:id/exchange',
+          builder: (_, s) => ExchangeRequestScreen(orderId: s.pathParameters['id']!),
+        ),
+        GoRoute(
           path: AppRoutes.advisory,
           builder: (_, __) => const AdvisorySearchScreen(),
           routes: [
@@ -285,6 +296,11 @@ class AppHarness {
             path: '/home/notifications',
             builder: (_, __) => const NotificationScreen()),
         GoRoute(path: '/returns', builder: (_, __) => const ReturnListScreen()),
+        GoRoute(path: '/exchanges', builder: (_, __) => const ExchangeListScreen()),
+        GoRoute(
+          path: '/exchanges/:id',
+          builder: (_, s) => ExchangeDetailScreen(exchangeId: s.pathParameters['id']!),
+        ),
         GoRoute(
           path: '/returns/:id',
           builder: (_, s) => ReturnDetailScreen(returnId: s.pathParameters['id']!),

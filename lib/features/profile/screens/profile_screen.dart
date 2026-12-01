@@ -103,6 +103,7 @@ class ProfileScreen extends ConsumerWidget {
                         _buildTile(Icons.person_outline, 'Thông tin cá nhân', () => context.push('/profile/edit')),
                         _buildTile(Icons.location_on_outlined, 'Quản lý địa chỉ', () => context.push('/profile/addresses')),
                         _buildTile(Icons.assignment_return_outlined, 'Yêu cầu trả hàng', () => context.push('/returns')),
+                        _buildTile(Icons.swap_horiz_rounded, 'Yêu cầu đổi hàng', () => context.push('/exchanges')),
                         _buildTile(Icons.lock_outline, 'Đổi mật khẩu', () => context.push('/profile/password')),
                         _buildTile(Icons.devices_outlined, 'Thiết bị đăng nhập', () => context.push(AppRoutes.sessions)),
                         _buildTile(Icons.notifications_outlined, 'Cài đặt thông báo', () => context.push('/profile/notifications')),

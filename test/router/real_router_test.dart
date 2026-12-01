@@ -7,6 +7,9 @@ import 'package:go_router/go_router.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/catalog_fakes.dart';
+import '../helpers/exchange_fakes.dart';
+import '../helpers/order_fakes.dart';
+import '../helpers/return_fakes.dart';
 
 /// The harness router is flat; the app's real router puts the profile pages inside a ShellRoute. These tests run the
 /// REAL router (`appRouterProvider`) so a navigation that only breaks with the shell is caught here, not on a phone.
@@ -88,5 +91,29 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Xác nhận đặt hàng'), findsOneWidget);
     expect(find.text('Nguyễn A · 0912345678'), findsOneWidget);
+  });
+
+  testWidgets('exchanges: profile -> list -> detail, and the request screen of an order', (tester) async {
+    final (_, router) = await openReal(tester, '/profile', setup: (h) {
+      h.exchanges.list0 = [exchangeSummaryOf('e1')];
+      h.exchanges.details['e1'] = exchangeOf('e1');
+      h.orders.orders['o1'] = orderOf(id: 'o1', status: 'COMPLETED');
+      h.exchanges.exchangeables['o1'] = returnableOf();
+    });
+    await tester.scrollUntilVisible(find.text('Yêu cầu đổi hàng'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Yêu cầu đổi hàng'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(router.routerDelegate.currentConfiguration.last.matchedLocation, '/exchanges');
+
+    await tester.tap(find.byKey(const Key('exchange_e1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết đổi hàng'), findsOneWidget);
+
+    router.go('/orders/o1/exchange');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('exc_submit')), findsOneWidget);
   });
 }
