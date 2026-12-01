@@ -96,6 +96,14 @@ class _ReturnDetailScreenState extends ConsumerState<ReturnDetailScreen> {
             children: [
               _Header(detail: r),
               const SizedBox(height: 12),
+              if (r.isStorePickup && ReturnPickupView.shows(r)) ...[
+                SectionCard(
+                  icon: Icons.local_shipping_outlined,
+                  title: 'Lấy hàng',
+                  child: ReturnPickupView(detail: r),
+                ),
+                const SizedBox(height: 12),
+              ],
               SectionCard(
                 icon: Icons.timeline,
                 title: 'Tiến trình',
@@ -201,7 +209,7 @@ class _Header extends StatelessWidget {
               key: const Key('return_status'),
               style: AppTextStyles.h3.copyWith(color: fg)),
           const SizedBox(height: 6),
-          Text(ReturnStatus.hint(detail.status),
+          Text(detail.hint,
               style: AppTextStyles.bodySmall.copyWith(color: fg)),
           const SizedBox(height: 8),
           InkWell(
@@ -448,3 +456,43 @@ class _CancelDialogState extends State<_CancelDialog> {
     );
   }
 }
+
+/// Cửa hàng cử nhân viên đến lấy hàng trả (FLOW_4 §6a): ai đến, lúc nào, đã lấy chưa.
+class ReturnPickupView extends StatelessWidget {
+  const ReturnPickupView({super.key, required this.detail});
+
+  final ReturnDetail detail;
+
+  /// Chỉ hiện khi việc lấy hàng còn liên quan: trước khi cửa hàng nhận hàng, hoặc khi đã có lượt lấy.
+  static bool shows(ReturnDetail d) =>
+      d.status == ReturnStatus.requested || d.status == ReturnStatus.approved || d.pickups.isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = detail.latestPickup;
+    final text = switch (p?.status) {
+      ReturnPickupInfo.assigned => p!.scheduledAt == null
+          ? 'Nhân viên ${p.driverName} sẽ đến lấy hàng. Cửa hàng sẽ gọi trước khi đến.'
+          : 'Nhân viên ${p.driverName} sẽ đến lấy hàng lúc ${formatDateTime(p.scheduledAt!)}.',
+      ReturnPickupInfo.pickedUp =>
+        'Nhân viên ${p!.driverName} đã lấy hàng${p.pickedUpAt == null ? '' : ' lúc ${formatDateTime(p.pickedUpAt!)}'}'
+            ' và mang về cửa hàng.',
+      ReturnPickupInfo.failed => 'Lần lấy hàng chưa thành công${p!.failureReason == null ? '' : ': ${p.failureReason}'}.'
+          ' Cửa hàng sẽ hẹn lại với bác.',
+      _ => detail.status == ReturnStatus.requested
+          ? 'Sau khi cửa hàng đồng ý, nhân viên cửa hàng sẽ đến lấy hàng.'
+          : 'Cửa hàng đang sắp xếp nhân viên đến lấy hàng.',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(text, key: const Key('return_pickup_text'), style: AppTextStyles.bodyMedium),
+        if (p?.status == ReturnPickupInfo.assigned && (p!.driverPhone ?? '').isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text('Số điện thoại nhân viên: ${p.driverPhone}', style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+        ],
+      ],
+    );
+  }
+}
+

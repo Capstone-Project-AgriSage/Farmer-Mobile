@@ -31,6 +31,8 @@ class ReturnRepository {
     required String orderId,
     required List<ReturnLineRequest> lines,
     String? note,
+    // Địa chỉ trong sổ địa chỉ để nhân viên cửa hàng đến lấy hàng (FLOW_4 §6a); null = cửa hàng dùng địa chỉ của đơn.
+    String? pickupAddressId,
   }) =>
       apiCall(
         () async {
@@ -41,6 +43,7 @@ class ReturnRepository {
               'orderId': orderId,
               'items': [for (final l in lines) l.toJson()],
               if (n != null && n.isNotEmpty) 'note': n,
+              if (pickupAddressId != null) 'pickupAddressId': pickupAddressId,
             },
           );
           return ReturnDetail.fromJson(res.data!);

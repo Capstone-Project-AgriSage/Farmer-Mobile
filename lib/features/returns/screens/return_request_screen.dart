@@ -9,7 +9,9 @@ import '../../../core/utils/money.dart';
 import '../../../shared/widgets/empty_data_widget.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
+import '../../../data/models/address.dart';
 import '../../orders/providers/order_providers.dart';
+import '../../profile/providers/profile_providers.dart';
 import '../data/return_models.dart';
 import '../data/return_repository.dart';
 import '../providers/return_providers.dart';
@@ -26,6 +28,8 @@ class ReturnRequestScreen extends ConsumerStatefulWidget {
 
 class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
   final _note = TextEditingController();
+  // Địa chỉ bác chọn cho nhân viên đến lấy hàng; null = địa chỉ mặc định trong sổ địa chỉ.
+  String? _pickupAddressId;
   final Map<String, int> _units = {};
   final Map<String, String?> _reasons = {};
   bool _submitting = false;
@@ -72,7 +76,13 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
     try {
       final created = await ref
           .read(returnRepositoryProvider)
-          .create(orderId: widget.orderId, lines: lines, note: _note.text);
+          .create(
+            orderId: widget.orderId,
+            lines: lines,
+            note: _note.text,
+            pickupAddressId: _pickupAddressId ??
+                defaultPickupAddress(ref.read(addressesProvider).valueOrNull ?? const [])?.id,
+          );
       if (!mounted) return;
       ref
         ..invalidate(returnableProvider(widget.orderId))
@@ -174,6 +184,11 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                 const SizedBox(height: 12),
               ],
               const SizedBox(height: 4),
+              _PickupAddressField(
+                selectedId: _pickupAddressId,
+                onChanged: (id) => setState(() => _pickupAddressId = id),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 key: const Key('ret_note'),
                 controller: _note,
@@ -357,3 +372,56 @@ class _ItemCard extends StatelessWidget {
     );
   }
 }
+
+/// Địa chỉ mặc định trong sổ địa chỉ, nếu không có thì địa chỉ đầu tiên.
+Address? defaultPickupAddress(List<Address> addresses) {
+  if (addresses.isEmpty) return null;
+  return addresses.firstWhere((a) => a.isDefault, orElse: () => addresses.first);
+}
+
+/// Nhân viên cửa hàng đến lấy hàng trả (FLOW_4 §6a): bác chọn địa chỉ trong sổ địa chỉ. Không có địa chỉ nào thì cửa
+/// hàng dùng địa chỉ của đơn hàng và gọi trước khi đến.
+class _PickupAddressField extends ConsumerWidget {
+  const _PickupAddressField({required this.selectedId, required this.onChanged});
+
+  final String? selectedId;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final addresses = ref.watch(addressesProvider).valueOrNull ?? const <Address>[];
+    final chosen = addresses.where((a) => a.id == selectedId).firstOrNull ?? defaultPickupAddress(addresses);
+    return Container(
+      key: const Key('ret_pickup'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.surfaceSecondary, borderRadius: BorderRadius.circular(14)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Nhân viên cửa hàng sẽ đến lấy hàng', style: AppTextStyles.labelLarge),
+          const SizedBox(height: 6),
+          if (chosen == null)
+            Text('Cửa hàng sẽ đến địa chỉ giao của đơn hàng và gọi cho bác trước khi đến.',
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary))
+          else
+            DropdownButtonFormField<String>(
+              key: const Key('ret_pickup_address'),
+              initialValue: chosen.id,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Lấy hàng tại'),
+              items: [
+                for (final a in addresses)
+                  DropdownMenuItem(
+                    value: a.id,
+                    child: Text('${a.recipientName} · ${a.fullAddress}', overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: onChanged,
+            ),
+        ],
+      ),
+    );
+  }
+}
+

@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app_harness.dart';
+import 'package:farmer_mobile/features/returns/data/return_models.dart';
 import '../../helpers/order_fakes.dart';
+import '../../helpers/profile_fakes.dart';
 import '../../helpers/return_fakes.dart';
 
 const _net = ApiException(
@@ -132,6 +134,33 @@ void main() {
       expect(find.byType(ReturnDetailScreen), findsOneWidget);
       expect(find.text('Chờ cửa hàng duyệt'), findsWidgets);
       expect(find.textContaining('Đã gửi yêu cầu trả hàng'), findsOneWidget);
+    });
+
+    testWidgets('nhân viên cửa hàng đến lấy hàng: mặc định địa chỉ mặc định, đổi được địa chỉ khác', (tester) async {
+      final h = await open(tester, '/orders/o1/return', setup: (h) {
+        h.profile.addresses = [makeAddress('a1', isDefault: true, line: 'Ấp Thới Thuận'), makeAddress('a2', line: 'Ruộng sau nhà')];
+      });
+      expect(find.text('Nhân viên cửa hàng sẽ đến lấy hàng'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ret_plus_oi1')));
+      await tester.pump();
+      await choose(tester, 'ret_reason_oi1', 'Sản phẩm bị hư hỏng');
+      await choose(tester, 'ret_pickup_address', 'Người nhận · Ruộng sau nhà, Cần Thơ');
+      await tester.ensureVisible(find.byKey(const Key('ret_submit')));
+      await tester.tap(find.byKey(const Key('ret_submit')));
+      await tester.pumpAndSettle();
+      expect(h.returns.lastCreate!.pickupAddressId, 'a2');
+    });
+
+    testWidgets('chưa có địa chỉ nào: cửa hàng đến địa chỉ của đơn, không gửi địa chỉ', (tester) async {
+      final h = await open(tester, '/orders/o1/return');
+      expect(find.textContaining('địa chỉ giao của đơn hàng'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ret_plus_oi1')));
+      await tester.pump();
+      await choose(tester, 'ret_reason_oi1', 'Sản phẩm bị hư hỏng');
+      await tester.ensureVisible(find.byKey(const Key('ret_submit')));
+      await tester.tap(find.byKey(const Key('ret_submit')));
+      await tester.pumpAndSettle();
+      expect(h.returns.lastCreate!.pickupAddressId, isNull);
     });
 
     testWidgets('đang gửi: nút khoá, không gửi đúp', (tester) async {
@@ -271,6 +300,36 @@ void main() {
       });
       expect(find.textContaining('mang hàng trả về cửa hàng'), findsOneWidget);
       expect(find.byKey(const Key('return_cancel')), findsNothing);
+    });
+
+    testWidgets('đã duyệt, cửa hàng đến lấy: ai đến, lúc nào; không bảo mang hàng về', (tester) async {
+      await open(tester, '/returns/r1', setup: (h) {
+        h.returns.details['r1'] = ReturnDetail.fromJson({
+          ...returnJson('r1', status: 'APPROVED'),
+          'receiveMethod': 'STORE_PICKUP',
+          'pickups': [
+            {'status': 'ASSIGNED', 'assignedToName': 'Tài xế An', 'assignedToPhone': '0900000001', 'scheduledAt': '2026-12-02T02:00:00Z'},
+            {'status': 'FAILED', 'assignedToName': 'Tài xế Bình', 'failureReason': 'Khách vắng nhà'},
+          ],
+        });
+      });
+      expect(find.text('Cửa hàng đã đồng ý. Nhân viên cửa hàng sẽ đến lấy hàng trả.'), findsOneWidget);
+      expect(find.textContaining('mang hàng trả về cửa hàng'), findsNothing);
+      expect(textOf(tester, 'return_pickup_text'), startsWith('Nhân viên Tài xế An sẽ đến lấy hàng lúc '));
+      expect(find.text('Số điện thoại nhân viên: 0900000001'), findsOneWidget);
+    });
+
+    testWidgets('lần lấy hàng chưa thành công: báo lý do, cửa hàng hẹn lại', (tester) async {
+      await open(tester, '/returns/r1', setup: (h) {
+        h.returns.details['r1'] = ReturnDetail.fromJson({
+          ...returnJson('r1', status: 'APPROVED'),
+          'receiveMethod': 'STORE_PICKUP',
+          'pickups': [
+            {'status': 'FAILED', 'assignedToName': 'Tài xế Bình', 'failureReason': 'Khách vắng nhà'},
+          ],
+        });
+      });
+      expect(textOf(tester, 'return_pickup_text'), 'Lần lấy hàng chưa thành công: Khách vắng nhà. Cửa hàng sẽ hẹn lại với bác.');
     });
 
     testWidgets('hoàn tất: kết quả kiểm tra, trừ công nợ, hoàn tiền', (tester) async {

@@ -383,6 +383,39 @@ class ReturnRefund {
 }
 
 /// Chi tiết yêu cầu trả hàng (`SalesReturnResponse`).
+/// Một lần cửa hàng cử nhân viên giao hàng đến lấy hàng trả (FLOW_4 §6a). Mới nhất đứng đầu danh sách.
+class ReturnPickupInfo {
+  const ReturnPickupInfo({
+    required this.status,
+    required this.driverName,
+    this.driverPhone,
+    this.scheduledAt,
+    this.pickedUpAt,
+    this.failureReason,
+  });
+
+  static const assigned = 'ASSIGNED';
+  static const pickedUp = 'PICKED_UP';
+  static const failed = 'FAILED';
+  static const cancelled = 'CANCELLED';
+
+  final String status;
+  final String driverName;
+  final String? driverPhone;
+  final DateTime? scheduledAt;
+  final DateTime? pickedUpAt;
+  final String? failureReason;
+
+  factory ReturnPickupInfo.fromJson(Map<String, dynamic> json) => ReturnPickupInfo(
+        status: json['status'] as String? ?? '',
+        driverName: json['assignedToName'] as String? ?? '',
+        driverPhone: json['assignedToPhone'] as String?,
+        scheduledAt: asDate(json['scheduledAt']),
+        pickedUpAt: asDate(json['pickedUpAt']),
+        failureReason: json['failureReason'] as String?,
+      );
+}
+
 class ReturnDetail {
   const ReturnDetail({
     required this.id,
@@ -404,7 +437,13 @@ class ReturnDetail {
     this.cancelReason,
     this.reasonSummary,
     this.note,
+    this.receiveMethod = customerDropOff,
+    this.pickups = const [],
   });
+
+  /// Cách hàng trả về cửa hàng: khách tự mang đến, hoặc cửa hàng cử nhân viên đến lấy (yêu cầu gửi từ app).
+  static const customerDropOff = 'CUSTOMER_DROP_OFF';
+  static const storePickup = 'STORE_PICKUP';
 
   final String id;
   final String returnNumber;
@@ -431,8 +470,20 @@ class ReturnDetail {
   final double totalRefundAmount;
   final List<ReturnItem> items;
   final List<ReturnRefund> refunds;
+  final String receiveMethod;
+  final List<ReturnPickupInfo> pickups;
 
   bool get canCancel => ReturnStatus.canCancel(status);
+
+  bool get isStorePickup => receiveMethod == storePickup;
+
+  /// Lần lấy hàng mới nhất (đang chờ, đã lấy, hoặc lần thất bại gần nhất).
+  ReturnPickupInfo? get latestPickup => pickups.isEmpty ? null : pickups.first;
+
+  /// Gợi ý dưới trạng thái: khi cửa hàng đến lấy thì không bảo bác mang hàng đến.
+  String get hint => status == ReturnStatus.approved && isStorePickup
+      ? 'Cửa hàng đã đồng ý. Nhân viên cửa hàng sẽ đến lấy hàng trả.'
+      : ReturnStatus.hint(status);
 
   factory ReturnDetail.fromJson(Map<String, dynamic> json) => ReturnDetail(
         id: json['id'] as String,
@@ -459,6 +510,11 @@ class ReturnDetail {
         refunds: [
           for (final r in (json['refunds'] as List? ?? const []))
             ReturnRefund.fromJson(r as Map<String, dynamic>),
+        ],
+        receiveMethod: json['receiveMethod'] as String? ?? customerDropOff,
+        pickups: [
+          for (final p in (json['pickups'] as List? ?? const []))
+            ReturnPickupInfo.fromJson(p as Map<String, dynamic>),
         ],
       );
 }

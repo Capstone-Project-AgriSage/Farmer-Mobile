@@ -164,7 +164,7 @@ class FakeReturnRepository extends ReturnRepository {
   Object? cancelError;
   Future<void>? createGate;
 
-  ({String orderId, List<ReturnLineRequest> lines, String? note})? lastCreate;
+  ({String orderId, List<ReturnLineRequest> lines, String? note, String? pickupAddressId})? lastCreate;
   ({String id, String reason})? lastCancel;
 
   @override
@@ -184,9 +184,10 @@ class FakeReturnRepository extends ReturnRepository {
     required String orderId,
     required List<ReturnLineRequest> lines,
     String? note,
+    String? pickupAddressId,
   }) async {
     calls.add('create');
-    lastCreate = (orderId: orderId, lines: lines, note: note);
+    lastCreate = (orderId: orderId, lines: lines, note: note, pickupAddressId: pickupAddressId);
     await createGate;
     if (createError != null) throw createError!;
     final d = returnOf('new');
