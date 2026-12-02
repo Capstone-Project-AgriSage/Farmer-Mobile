@@ -154,6 +154,7 @@ void main() {
           }
         ],
         'note': 'Bao bị rách',
+        'collectionMethod': 'STORE_DROP_OFF',
       });
       expect(d.returnNumber, 'TH-r1');
       expect(d.status, 'REQUESTED');

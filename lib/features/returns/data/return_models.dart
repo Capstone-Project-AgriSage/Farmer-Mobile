@@ -382,6 +382,107 @@ class ReturnRefund {
       );
 }
 
+/// Một lần cửa hàng cử nhân viên đến lấy hàng trả (FLOW_4 §6, lượt đi lấy). Mới nhất đứng đầu danh sách.
+class ReturnPickupInfo {
+  const ReturnPickupInfo({
+    required this.id,
+    required this.status,
+    required this.staffName,
+    this.staffPhone,
+    this.scheduledAt,
+    this.pickedUpAt,
+    this.failedAt,
+    this.failureReason,
+    this.cancelledAt,
+    this.cancelReason,
+  });
+
+  static const assigned = 'ASSIGNED';
+  static const pickedUp = 'PICKED_UP';
+  static const failed = 'FAILED';
+  static const cancelled = 'CANCELLED';
+
+  final String id;
+  final String status;
+  final String staffName;
+  final String? staffPhone;
+  final DateTime? scheduledAt;
+  final DateTime? pickedUpAt;
+  final DateTime? failedAt;
+  final String? failureReason;
+  final DateTime? cancelledAt;
+  final String? cancelReason;
+
+  factory ReturnPickupInfo.fromJson(Map<String, dynamic> json) {
+    final staff = json['assignedTo'] as Map<String, dynamic>? ?? const {};
+    return ReturnPickupInfo(
+      id: json['id'] as String? ?? '',
+      status: json['status'] as String? ?? '',
+      staffName: staff['fullName'] as String? ?? '',
+      staffPhone: staff['phoneNumber'] as String?,
+      scheduledAt: asDate(json['scheduledAt']),
+      pickedUpAt: asDate(json['pickedUpAt']),
+      failedAt: asDate(json['failedAt']),
+      failureReason: json['failureReason'] as String?,
+      cancelledAt: asDate(json['cancelledAt']),
+      cancelReason: json['cancelReason'] as String?,
+    );
+  }
+}
+
+/// Cách hàng trả về cửa hàng (`collection`): bác tự mang đến, hoặc cửa hàng cử nhân viên đến lấy tại [address].
+class ReturnCollection {
+  const ReturnCollection({
+    this.method = storeDropOff,
+    this.address,
+    this.staffName,
+    this.staffPhone,
+    this.pickups = const [],
+  });
+
+  static const storeDropOff = 'STORE_DROP_OFF';
+  static const staffPickup = 'STAFF_PICKUP';
+
+  final String method;
+
+  /// "Tên · SĐT · địa chỉ" nơi lấy hàng (bản chụp lúc gửi yêu cầu).
+  final String? address;
+
+  /// Nhân viên đang được giao đi lấy (null khi chưa phân công, hoặc lần trước không lấy được).
+  final String? staffName;
+  final String? staffPhone;
+  final List<ReturnPickupInfo> pickups;
+
+  bool get isStaffPickup => method == staffPickup;
+
+  /// Lượt mới nhất (đang chờ, đã lấy, hoặc lần thất bại/huỷ gần nhất).
+  ReturnPickupInfo? get latest => pickups.isEmpty ? null : pickups.first;
+
+  factory ReturnCollection.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const ReturnCollection();
+    final a = json['address'] as Map<String, dynamic>?;
+    final staff = json['assignedTo'] as Map<String, dynamic>?;
+    return ReturnCollection(
+      method: json['method'] as String? ?? storeDropOff,
+      address: a == null
+          ? null
+          : [
+              '${a['recipientName'] ?? ''} · ${a['recipientPhone'] ?? ''}',
+              [a['addressLine'], a['ward'], a['district'], a['province']]
+                  .whereType<String>()
+                  .where((s) => s.trim().isNotEmpty)
+                  .join(', '),
+            ].join('\n'),
+      staffName: staff?['fullName'] as String?,
+      staffPhone: staff?['phoneNumber'] as String?,
+      pickups: [
+        for (final p in (json['pickups'] as List? ?? const []))
+          ReturnPickupInfo.fromJson(p as Map<String, dynamic>),
+      ],
+    );
+  }
+}
+
 /// Chi tiết yêu cầu trả hàng (`SalesReturnResponse`).
 class ReturnDetail {
   const ReturnDetail({
@@ -404,6 +505,7 @@ class ReturnDetail {
     this.cancelReason,
     this.reasonSummary,
     this.note,
+    this.collection = const ReturnCollection(),
   });
 
   final String id;
@@ -432,7 +534,15 @@ class ReturnDetail {
   final List<ReturnItem> items;
   final List<ReturnRefund> refunds;
 
+  /// Cách hàng về cửa hàng; bản API cũ không có thì coi như bác tự mang đến.
+  final ReturnCollection collection;
+
   bool get canCancel => ReturnStatus.canCancel(status);
+
+  /// Gợi ý dưới trạng thái: khi cửa hàng đến lấy thì không bảo bác mang hàng đến.
+  String get hint => status == ReturnStatus.approved && collection.isStaffPickup
+      ? 'Cửa hàng đã đồng ý. Nhân viên cửa hàng sẽ đến lấy hàng tại địa chỉ bạn chọn.'
+      : ReturnStatus.hint(status);
 
   factory ReturnDetail.fromJson(Map<String, dynamic> json) => ReturnDetail(
         id: json['id'] as String,
@@ -460,5 +570,6 @@ class ReturnDetail {
           for (final r in (json['refunds'] as List? ?? const []))
             ReturnRefund.fromJson(r as Map<String, dynamic>),
         ],
+        collection: ReturnCollection.fromJson(json['collection'] as Map<String, dynamic>?),
       );
 }

@@ -7,11 +7,13 @@
 import 'dart:io';
 
 import 'package:farmer_mobile/core/network/api_exception.dart';
+import 'package:farmer_mobile/features/returns/data/return_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/order_fakes.dart';
+import '../helpers/profile_fakes.dart';
 import '../helpers/return_fakes.dart';
 import 'auth_screenshots_test.dart' show shoot, useRealFonts;
 
@@ -57,6 +59,17 @@ void main() {
       h.returns.details['d'] = returnOf('d', status: 'REJECTED');
       h.returns.details['e'] =
           returnOf('e', status: 'CANCELLED', cancelReason: 'Tôi đổi ý, không cần trả nữa');
+      h.profile.addresses = [
+        makeAddress('a1', isDefault: true, name: 'Nguyễn Văn Hùng', line: 'Ấp Thới Thuận, xã Thới Lai'),
+        makeAddress('a2', name: 'Rẫy', line: 'Ấp 7'),
+      ];
+      h.returns.details['p'] = ReturnDetail.fromJson(returnJson('p',
+          status: 'APPROVED',
+          collection: pickupCollectionJson(pickups: [
+            pickupAttemptJson('ASSIGNED', id: 'p3', name: 'Trần Văn Bình', scheduledAt: '2026-10-13T02:00:00Z'),
+            pickupAttemptJson('FAILED', id: 'p2', name: 'Trần Văn Bình', failureReason: 'Khách vắng nhà, gọi không nghe máy'),
+            pickupAttemptJson('CANCELLED', id: 'p1', name: 'Lê Thị Hoa', cancelReason: 'Đổi nhân viên đi lấy hàng.'),
+          ])));
       setup?.call(h);
       await h.pump(tester, initial: route);
       tester.view.physicalSize = Size(width * 2, 844 * 2);
@@ -123,6 +136,27 @@ void main() {
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -700));
         await tester.pumpAndSettle();
         await shoot(tester, '${tag}_ret_detail_requested_bottom');
+      });
+
+      testWidgets('tạo yêu cầu: cách trả hàng', (tester) async {
+        await open(tester, '/orders/o1/return');
+        await tester.tap(find.byKey(const Key('ret_plus_oi1')));
+        await tester.pump();
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+        await tester.pumpAndSettle();
+        await shoot(tester, '${tag}_ret_request_collection');
+      });
+
+      testWidgets('tạo yêu cầu: chưa có địa chỉ', (tester) async {
+        await open(tester, '/orders/o1/return', setup: (h) => h.profile.addresses = []);
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
+        await tester.pumpAndSettle();
+        await shoot(tester, '${tag}_ret_request_no_address');
+      });
+
+      testWidgets('chi tiết: cửa hàng đến lấy, có lượt trước', (tester) async {
+        await open(tester, '/returns/p');
+        await shoot(tester, '${tag}_ret_detail_pickup');
       });
 
       testWidgets('chi tiết: đã duyệt', (tester) async {

@@ -78,6 +78,7 @@ Map<String, dynamic> returnJson(
   String? note,
   String condition = 'PENDING_INSPECTION',
   List<Map<String, dynamic>> refunds = const [],
+  Map<String, dynamic>? collection,
 }) =>
     {
       'id': id,
@@ -115,6 +116,54 @@ Map<String, dynamic> returnJson(
         }
       ],
       'refunds': refunds,
+      if (collection != null) 'collection': collection,
+    };
+
+/// `collection` của một yêu cầu: cửa hàng đến lấy tại "Ấp 1, Cần Thơ", với các lượt [pickups] (mới nhất trước).
+Map<String, dynamic> pickupCollectionJson({
+  List<Map<String, dynamic>> pickups = const [],
+  bool staffPickup = true,
+}) {
+  final open = pickups.where((p) => p['status'] == 'ASSIGNED' || p['status'] == 'PICKED_UP').firstOrNull;
+  return {
+    'method': staffPickup ? 'STAFF_PICKUP' : 'STORE_DROP_OFF',
+    'address': staffPickup
+        ? {
+            'recipientName': 'Nguyễn Văn Hùng',
+            'recipientPhone': '0918234567',
+            'addressLine': 'Ấp 1',
+            'ward': null,
+            'district': null,
+            'province': 'Cần Thơ',
+          }
+        : null,
+    'assignedTo': open?['assignedTo'],
+    'assignedAt': open == null ? null : '2026-10-12T04:00:00Z',
+    'pickups': pickups,
+  };
+}
+
+Map<String, dynamic> pickupAttemptJson(
+  String status, {
+  String id = 'p1',
+  String name = 'Tài xế A',
+  String? scheduledAt,
+  String? failureReason,
+  String? cancelReason,
+}) =>
+    {
+      'id': id,
+      'status': status,
+      'assignedTo': {'storeMemberId': 'm1', 'fullName': name, 'phoneNumber': '0909000111'},
+      'scheduledAt': scheduledAt,
+      'note': null,
+      'pickedUpAt': status == 'PICKED_UP' ? '2026-10-13T02:00:00Z' : null,
+      'proofImageUrl': null,
+      'failedAt': status == 'FAILED' ? '2026-10-12T09:00:00Z' : null,
+      'failureReason': failureReason,
+      'cancelledAt': status == 'CANCELLED' ? '2026-10-12T05:00:00Z' : null,
+      'cancelReason': cancelReason,
+      'createdAt': '2026-10-12T04:00:00Z',
     };
 
 ReturnDetail returnOf(String id,
@@ -164,7 +213,13 @@ class FakeReturnRepository extends ReturnRepository {
   Object? cancelError;
   Future<void>? createGate;
 
-  ({String orderId, List<ReturnLineRequest> lines, String? note})? lastCreate;
+  ({
+    String orderId,
+    List<ReturnLineRequest> lines,
+    String? note,
+    String collectionMethod,
+    String? pickupAddressId,
+  })? lastCreate;
   ({String id, String reason})? lastCancel;
 
   @override
@@ -184,9 +239,17 @@ class FakeReturnRepository extends ReturnRepository {
     required String orderId,
     required List<ReturnLineRequest> lines,
     String? note,
+    String collectionMethod = ReturnCollection.storeDropOff,
+    String? pickupAddressId,
   }) async {
     calls.add('create');
-    lastCreate = (orderId: orderId, lines: lines, note: note);
+    lastCreate = (
+      orderId: orderId,
+      lines: lines,
+      note: note,
+      collectionMethod: collectionMethod,
+      pickupAddressId: pickupAddressId,
+    );
     await createGate;
     if (createError != null) throw createError!;
     final d = returnOf('new');

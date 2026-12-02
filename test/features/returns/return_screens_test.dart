@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app_harness.dart';
 import '../../helpers/order_fakes.dart';
+import '../../helpers/profile_fakes.dart';
 import '../../helpers/return_fakes.dart';
 
 const _net = ApiException(
@@ -16,6 +17,8 @@ Future<AppHarness> open(WidgetTester tester, String route,
   final h = AppHarness()..signIn();
   h.orders.orders['o1'] = orderOf(id: 'o1', status: 'COMPLETED');
   h.returns.returnables['o1'] = returnableOf();
+  // Mặc định cửa hàng đến lấy hàng: cần một địa chỉ trong sổ địa chỉ.
+  h.profile.addresses = [makeAddress('a1', isDefault: true)];
   setup?.call(h);
   await h.pump(tester, initial: route);
   await tester.pumpAndSettle();
