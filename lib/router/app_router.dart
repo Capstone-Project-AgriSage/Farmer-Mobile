@@ -34,6 +34,9 @@ import '../features/products/screens/order_detail_screen.dart';
 import '../features/returns/screens/return_detail_screen.dart';
 import '../features/returns/screens/return_list_screen.dart';
 import '../features/returns/screens/return_request_screen.dart';
+import '../features/exchanges/screens/exchange_detail_screen.dart';
+import '../features/exchanges/screens/exchange_list_screen.dart';
+import '../features/exchanges/screens/exchange_request_screen.dart';
 
 // Payment
 import '../features/payment/data/pending_payment.dart';
@@ -101,6 +104,7 @@ abstract class AppRoutes {
   static const orderList = '/orders';
   static const orderDetail = '/orders/:id';
   static const returnList = '/returns';
+  static const exchangeList = '/exchanges';
 
   // Payment
   static const payosCheckout = '/payment/payos';
@@ -415,6 +419,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => FallbackPopScope(
           fallback: AppRoutes.returnList,
           child: ReturnDetailScreen(returnId: state.pathParameters['id']!),
+        ),
+      ),
+      GoRoute(
+        path: '/orders/:id/exchange',
+        builder: (_, state) => ExchangeRequestScreen(
+          orderId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.exchangeList,
+        builder: (_, __) => const ExchangeListScreen(),
+      ),
+      GoRoute(
+        path: '/exchanges/:id',
+        builder: (_, state) => FallbackPopScope(
+          fallback: AppRoutes.exchangeList,
+          child: ExchangeDetailScreen(exchangeId: state.pathParameters['id']!),
         ),
       ),
 

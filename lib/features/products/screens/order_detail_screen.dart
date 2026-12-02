@@ -125,6 +125,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                 const SizedBox(height: 12),
                 _ReturnSection(orderId: _id),
               ],
+              // Backend chỉ cho đổi hàng của đơn đã hoàn tất (EXCHANGES.md).
+              if (o.status == OrderStatus.completed) ...[
+                const SizedBox(height: 12),
+                _ExchangeSection(orderId: _id),
+              ],
               const SizedBox(height: 24),
             ],
           ),
@@ -241,6 +246,47 @@ class _ReturnSection extends StatelessWidget {
               key: const Key('order_return_list'),
               onPressed: () => context.push('/returns'),
               child: const Text('Xem các yêu cầu đã gửi'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExchangeSection extends StatelessWidget {
+  const _ExchangeSection({required this.orderId});
+
+  final String orderId;
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      icon: Icons.swap_horiz_rounded,
+      title: 'Đổi hàng',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Muốn đổi sang sản phẩm khác? Gửi yêu cầu đổi hàng; cửa hàng kiểm tra hàng cũ rồi giao hàng mới và tính tiền chênh lệch.',
+            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const Key('order_exchange'),
+              onPressed: () => context.push('/orders/$orderId/exchange'),
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: const Text('Yêu cầu đổi hàng'),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('order_exchange_list'),
+              onPressed: () => context.push(AppRoutes.exchangeList),
+              child: const Text('Xem các yêu cầu đổi hàng'),
             ),
           ),
         ],
