@@ -13,6 +13,7 @@ import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
 import '../../orders/providers/order_providers.dart';
 import '../../profile/providers/profile_providers.dart';
+import '../../orders/widgets/order_widgets.dart' show formatDate;
 import '../../returns/data/return_models.dart';
 import '../../returns/providers/return_providers.dart';
 import '../../returns/widgets/collection_method_field.dart';
@@ -278,11 +279,9 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  _atHome
-                      ? 'Đơn ${r.orderNumber}. Chọn hàng muốn đổi lại và hàng muốn nhận. Sau khi cửa hàng duyệt, '
-                          'nhân viên đến lấy hàng cần đổi; cửa hàng kiểm tra, tính tiền chênh lệch rồi giao hàng mới tới bạn.'
-                      : 'Đơn ${r.orderNumber}. Chọn hàng muốn đổi lại và hàng muốn nhận. Sau khi cửa hàng duyệt, '
-                          'bạn mang hàng cần đổi đến cửa hàng; cửa hàng kiểm tra rồi giao hàng mới và tính tiền chênh lệch.',
+                  'Đơn ${r.orderNumber}. Chọn hàng muốn đổi lại và hàng muốn nhận. Sau khi cửa hàng duyệt, '
+                  '${_atHome ? 'nhân viên đến lấy hàng cần đổi; cửa hàng kiểm tra, tính tiền chênh lệch rồi giao hàng mới tới bạn.' : 'bạn mang hàng cần đổi đến cửa hàng; cửa hàng kiểm tra rồi giao hàng mới và tính tiền chênh lệch.'}\n'
+                  'Cửa hàng nhận đổi trong $returnWindowDays ngày kể từ ngày nhận hàng, nguyên quy cách bán (nguyên bao, chai…).',
                   style: AppTextStyles.bodySmall.copyWith(color: AppColors.primaryDark),
                 ),
               ),
@@ -644,10 +643,14 @@ class _ItemCard extends StatelessWidget {
           ),
           Text('Đơn giá ${formatVnd(item.unitPrice)}${packaging != null ? ' / $packaging' : ''}',
               style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+          if (item.deadline != null)
+            Text('Đổi đến hết ngày ${formatDate(item.deadline!)}',
+                key: Key('exc_deadline_$id'),
+                style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 12),
           if (item.onlyFraction)
             Text(
-              'Chỉ còn phần lẻ, không đủ một ${packaging ?? 'đơn vị bán'}. Vui lòng liên hệ cửa hàng để đổi.',
+              'Chỉ còn phần lẻ, không đủ một ${packaging ?? 'đơn vị bán'}. Cửa hàng chỉ nhận đổi nguyên quy cách bán.',
               key: Key('exc_fraction_$id'),
               style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusWarning),
             )

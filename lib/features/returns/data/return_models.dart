@@ -140,6 +140,10 @@ class ReturnSource {
       );
 }
 
+/// Chính sách đổi trả của cửa hàng (FLOW_4 §6, 2026-12-03): đổi/trả trong 30 ngày kể từ ngày nhận hàng, nguyên quy
+/// cách bán. Server là nơi chặn; app chỉ nói trước cho người dùng.
+const returnWindowDays = 30;
+
 /// Một món của đơn còn có thể trả (`ReturnableOrderItem`).
 class ReturnableItem {
   const ReturnableItem({
@@ -151,10 +155,14 @@ class ReturnableItem {
     required this.unitPrice,
     required this.conversion,
     required this.sources,
+    this.deadline,
   });
 
   final String orderItemId;
   final String productName;
+
+  /// Ngày cuối còn đổi/trả được (chính sách cửa hàng: 30 ngày kể từ ngày nhận hàng); null với bản API cũ.
+  final DateTime? deadline;
 
   /// Mọi số lượng bên dưới tính theo đơn vị nhỏ nhất ("base").
   final int fulfilled;
@@ -186,6 +194,7 @@ class ReturnableItem {
           for (final s in (json['sources'] as List? ?? const []))
             ReturnSource.fromJson(s as Map<String, dynamic>),
         ],
+        deadline: json['returnDeadline'] is String ? DateTime.tryParse(json['returnDeadline'] as String) : null,
       );
 }
 
@@ -194,22 +203,30 @@ class Returnable {
     required this.orderId,
     required this.orderNumber,
     required this.items,
+    this.blockedReason,
   });
 
   final String orderId;
   final String orderNumber;
   final List<ReturnableItem> items;
 
+  /// Câu của cửa hàng khi không còn gì đổi/trả được vì đã quá 30 ngày kể từ ngày nhận hàng.
+  final String? blockedReason;
+
   List<ReturnableItem> get available => items.where((i) => i.returnable > 0).toList();
 
-  factory Returnable.fromJson(Map<String, dynamic> json) => Returnable(
-        orderId: json['orderId'] as String,
-        orderNumber: json['orderNumber'] as String? ?? '',
-        items: [
-          for (final i in (json['items'] as List? ?? const []))
-            ReturnableItem.fromJson(i as Map<String, dynamic>),
-        ],
-      );
+  factory Returnable.fromJson(Map<String, dynamic> json) {
+    final blocked = (json['returnBlockedReason'] as String?)?.trim();
+    return Returnable(
+      orderId: json['orderId'] as String,
+      orderNumber: json['orderNumber'] as String? ?? '',
+      items: [
+        for (final i in (json['items'] as List? ?? const []))
+          ReturnableItem.fromJson(i as Map<String, dynamic>),
+      ],
+      blockedReason: blocked == null || blocked.isEmpty ? null : blocked,
+    );
+  }
 }
 
 /// Dòng người dùng chọn trả: [units] đơn vị bán của [item] với [reasonCode].

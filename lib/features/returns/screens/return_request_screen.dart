@@ -12,6 +12,7 @@ import '../../../shared/widgets/shimmer_loading_widget.dart';
 import '../../../data/models/address.dart';
 import '../../orders/providers/order_providers.dart';
 import '../../profile/providers/profile_providers.dart';
+import '../../orders/widgets/order_widgets.dart' show formatDate;
 import '../data/return_models.dart';
 import '../data/return_repository.dart';
 import '../providers/return_providers.dart';
@@ -147,8 +148,9 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
   Widget _content(Returnable r) {
     final items = r.available;
     if (items.isEmpty) {
-      return const EmptyDataWidget(
-        message:
+      return EmptyDataWidget(
+        key: Key(r.blockedReason != null ? 'ret_blocked' : 'ret_empty'),
+        message: r.blockedReason ??
             'Đơn hàng này chưa có hàng nào có thể trả.\nChỉ trả được hàng đã giao hoặc đã nhận, và chưa trả hết.',
         fallbackIcon: Icons.assignment_return_outlined,
       );
@@ -178,7 +180,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                 ),
                 child: Text(
                   'Đơn ${r.orderNumber}. Chọn hàng muốn trả. Yêu cầu cần cửa hàng duyệt; sau khi duyệt, cửa hàng đến lấy hàng '
-                  '(hoặc bạn mang đến) để kiểm tra và hoàn lại.',
+                  '(hoặc bạn mang đến) để kiểm tra và hoàn lại.\n'
+                  'Cửa hàng nhận trả trong $returnWindowDays ngày kể từ ngày nhận hàng, nguyên quy cách bán (nguyên bao, chai…).',
                   style: AppTextStyles.bodySmall.copyWith(color: AppColors.primaryDark),
                 ),
               ),
@@ -333,10 +336,14 @@ class _ItemCard extends StatelessWidget {
           ),
           Text('Đơn giá ${formatVnd(item.unitPrice)}${packaging != null ? ' / $packaging' : ''}',
               style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+          if (item.deadline != null)
+            Text('Trả đến hết ngày ${formatDate(item.deadline!)}',
+                key: Key('ret_deadline_$id'),
+                style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 12),
           if (item.onlyFraction)
             Text(
-              'Chỉ còn phần lẻ, không đủ một ${packaging ?? 'đơn vị bán'}. Vui lòng liên hệ cửa hàng để trả.',
+              'Chỉ còn phần lẻ, không đủ một ${packaging ?? 'đơn vị bán'}. Cửa hàng chỉ nhận trả nguyên quy cách bán.',
               key: Key('ret_fraction_$id'),
               style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusWarning),
             )
