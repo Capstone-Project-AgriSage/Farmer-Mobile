@@ -204,7 +204,13 @@ class Returnable {
     required this.orderNumber,
     required this.items,
     this.blockedReason,
+    this.replacementOrderId,
+    this.replacementOrderNumber,
   });
+
+  /// Đơn thay thế của một lần đổi hàng đã xong: hàng mới trả/đổi trên đơn đó.
+  final String? replacementOrderId;
+  final String? replacementOrderNumber;
 
   final String orderId;
   final String orderNumber;
@@ -225,6 +231,8 @@ class Returnable {
           ReturnableItem.fromJson(i as Map<String, dynamic>),
       ],
       blockedReason: blocked == null || blocked.isEmpty ? null : blocked,
+      replacementOrderId: json['replacementOrderId'] as String?,
+      replacementOrderNumber: json['replacementOrderNumber'] as String?,
     );
   }
 }

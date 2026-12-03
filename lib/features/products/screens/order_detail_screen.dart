@@ -18,6 +18,9 @@ import '../../orders/widgets/order_widgets.dart';
 import '../../home/providers/home_providers.dart';
 import '../../payment/providers/payment_providers.dart';
 import '../../payment/widgets/payment_actions.dart';
+import '../../exchanges/providers/exchange_providers.dart';
+import '../../returns/data/return_models.dart';
+import '../../returns/providers/return_providers.dart';
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -212,14 +215,59 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   }
 }
 
+/// Trả và đổi khoá nhau (cửa hàng, 03/12/2026): đơn đã trả thì không đổi được (vẫn trả tiếp phần còn lại cho tới khi
+/// hết); đơn đã đổi thì không trả, không đổi nữa — hàng mới làm trên đơn thay thế. Server trả lý do; null = mở.
+/// Chưa tải xong hoặc lỗi thì để mở: màn tạo yêu cầu vẫn kiểm tra lại.
+String? _lockReason(AsyncValue<Returnable> v, String? blocked) {
+  final r = v.valueOrNull;
+  if (r == null) return null;
+  if (blocked != null) return blocked;
+  return r.items.any((i) => i.maxUnits > 0) ? null : 'Đơn này không còn hàng nào có thể trả hoặc đổi.';
+}
+
+/// Câu lý do khoá + (nếu đã đổi xong) lối sang đơn thay thế.
+class _LockNote extends StatelessWidget {
+  const _LockNote({required this.reason, required this.keyPrefix, this.replacement});
+
+  final String reason;
+  final String keyPrefix;
+  final Returnable? replacement;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = replacement?.replacementOrderId;
+    return Container(
+      key: Key('${keyPrefix}_locked'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: AppColors.statusWarningSurface, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(reason, style: AppTextStyles.bodySmall.copyWith(color: AppColors.textPrimary)),
+          if (id != null)
+            TextButton(
+              key: Key('${keyPrefix}_replacement'),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => context.push('/orders/$id'),
+              child: Text('Mở đơn thay thế ${replacement?.replacementOrderNumber ?? ''} ›'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Lối vào trả hàng: chỉ hiện khi đơn đã có hàng giao/nhận.
-class _ReturnSection extends StatelessWidget {
+class _ReturnSection extends ConsumerWidget {
   const _ReturnSection({required this.orderId});
 
   final String orderId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final returnable = ref.watch(returnableProvider(orderId));
+    final locked = _lockReason(returnable, returnable.valueOrNull?.blockedReason);
     return SectionCard(
       icon: Icons.assignment_return_outlined,
       title: 'Trả hàng',
@@ -231,11 +279,21 @@ class _ReturnSection extends StatelessWidget {
             style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
+          if (locked != null) ...[
+            _LockNote(reason: locked, keyPrefix: 'order_return', replacement: returnable.valueOrNull),
+            const SizedBox(height: 8),
+          ],
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
               key: const Key('order_return'),
-              onPressed: () => context.push('/orders/$orderId/return'),
+              onPressed: locked != null
+                  ? null
+                  : () async {
+                      await context.push('/orders/$orderId/return');
+                      ref.invalidate(returnableProvider(orderId));
+                      ref.invalidate(exchangeableProvider(orderId));
+                    },
               icon: const Icon(Icons.assignment_return_outlined),
               label: const Text('Yêu cầu trả hàng'),
             ),
@@ -254,13 +312,15 @@ class _ReturnSection extends StatelessWidget {
   }
 }
 
-class _ExchangeSection extends StatelessWidget {
+class _ExchangeSection extends ConsumerWidget {
   const _ExchangeSection({required this.orderId});
 
   final String orderId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final exchangeable = ref.watch(exchangeableProvider(orderId));
+    final locked = _lockReason(exchangeable.whenData((x) => x.returnable), exchangeable.valueOrNull?.blockedReason);
     return SectionCard(
       icon: Icons.swap_horiz_rounded,
       title: 'Đổi hàng',
@@ -272,11 +332,21 @@ class _ExchangeSection extends StatelessWidget {
             style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
+          if (locked != null) ...[
+            _LockNote(reason: locked, keyPrefix: 'order_exchange', replacement: exchangeable.valueOrNull?.returnable),
+            const SizedBox(height: 8),
+          ],
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
               key: const Key('order_exchange'),
-              onPressed: () => context.push('/orders/$orderId/exchange'),
+              onPressed: locked != null
+                  ? null
+                  : () async {
+                      await context.push('/orders/$orderId/exchange');
+                      ref.invalidate(returnableProvider(orderId));
+                      ref.invalidate(exchangeableProvider(orderId));
+                    },
               icon: const Icon(Icons.swap_horiz_rounded),
               label: const Text('Yêu cầu đổi hàng'),
             ),

@@ -30,6 +30,7 @@ Future<AppHarness> open(WidgetTester tester, String route, {void Function(AppHar
 String textOf(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
 
 void main() {
+  lockTests();
   group('Màn trả hàng', () {
     testWidgets('nói chính sách 30 ngày, nguyên quy cách và hạn của từng món', (tester) async {
       await open(tester, '/orders/o1/return',
@@ -118,6 +119,59 @@ void main() {
           throwsA(isA<ApiException>().having((e) => e.message, 'message', contains(expected))),
         );
       });
+    });
+  });
+}
+
+// Returns and exchanges lock each other (store, 2026-12-03): the order detail says why and disables the button.
+void lockTests() {
+  group('Chi tiết đơn: trả và đổi khoá nhau', () {
+    Future<void> showSections(WidgetTester tester) async {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -5000));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('đã có phiếu trả: khoá đổi, vẫn trả được phần còn lại', (tester) async {
+      await open(tester, '/orders/o1', setup: (h) {
+        h.returns.returnables['o1'] = returnableOf(fulfilled: 50, returned: 25);
+        h.exchanges.exchangeables['o1'] = returnableOf(fulfilled: 50, returned: 25);
+        h.exchanges.blocked['o1'] = 'Đơn này đã có yêu cầu trả hàng (RT-1) nên không đổi hàng được; bạn vẫn có thể trả phần còn lại.';
+      });
+      await showSections(tester);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('order_exchange'))).onPressed, isNull);
+      expect(find.textContaining('đã có yêu cầu trả hàng (RT-1)'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('order_return'))).onPressed, isNotNull);
+      expect(find.byKey(const Key('order_return_locked')), findsNothing);
+    });
+
+    testWidgets('đã đổi xong: khoá cả trả lẫn đổi, mở được đơn thay thế', (tester) async {
+      const reason = 'Đơn này đã đổi hàng (TH-9). Hàng mới nằm ở đơn thay thế DH-o9; muốn trả hoặc đổi tiếp, vui lòng làm trên đơn đó.';
+      await open(tester, '/orders/o1', setup: (h) {
+        final json = returnableJson(fulfilled: 50, returned: 50, blockedReason: reason)
+          ..['replacementOrderId'] = 'o9'
+          ..['replacementOrderNumber'] = 'DH-o9';
+        h.returns.returnables['o1'] = Returnable.fromJson(json);
+        h.exchanges.exchangeables['o1'] = Returnable.fromJson(json);
+        h.exchanges.blocked['o1'] = 'Đơn hàng này đã đổi hàng thành công (TH-9).';
+        h.orders.orders['o9'] = orderOf(id: 'o9', status: 'COMPLETED');
+      });
+      await showSections(tester);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('order_return'))).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('order_exchange'))).onPressed, isNull);
+      expect(find.text(reason), findsOneWidget);
+      await tester.tap(find.byKey(const Key('order_return_replacement')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chi tiết đơn hàng'), findsWidgets);
+    });
+
+    testWidgets('trả hết hàng (bản API không có lý do): vẫn khoá và nói không còn hàng', (tester) async {
+      await open(tester, '/orders/o1', setup: (h) {
+        h.returns.returnables['o1'] = returnableOf(fulfilled: 50, returned: 50);
+        h.exchanges.exchangeables['o1'] = returnableOf(fulfilled: 50, returned: 50);
+      });
+      await showSections(tester);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('order_return'))).onPressed, isNull);
+      expect(find.text('Đơn này không còn hàng nào có thể trả hoặc đổi.'), findsNWidgets(2));
     });
   });
 }
