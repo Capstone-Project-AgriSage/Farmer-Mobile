@@ -55,6 +55,14 @@ class ReturnRepository {
         map: (e) {
           final d = e.detail ?? '';
           if (e.statusCode == 422) {
+            if (d.contains('return window')) {
+              return e.withMessage(
+                  'Đã quá $returnWindowDays ngày kể từ ngày nhận hàng nên không còn trả được (chính sách cửa hàng).');
+            }
+            if (d.contains('whole selling units')) {
+              return e.withMessage(
+                  'Cửa hàng chỉ nhận trả nguyên quy cách bán (nguyên bao, chai…). Vui lòng chọn lại số lượng.');
+            }
             if (d.contains('exceeds')) {
               return e.withMessage(
                   'Số lượng trả vượt quá số lượng có thể trả. Vui lòng tải lại và chọn lại.');

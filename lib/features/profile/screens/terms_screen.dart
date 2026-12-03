@@ -35,13 +35,17 @@ class TermsScreen extends StatelessWidget {
               'Bạn chỉ mua ghi nợ được khi cửa hàng đã cấp hạn mức tín dụng cho bạn. Số nợ, hạn trả và các khoản thanh toán do cửa hàng và hệ thống ghi nhận; nếu thấy sai lệch, bạn có thể khiếu nại ngay trong ứng dụng. AgriSage chỉ đóng vai trò ghi nhận và nhắc nhở, không tự tính lãi, phí hay tiền phạt. Tiền đã trả qua payOS không tự hoàn: khi cần, cửa hàng hoàn trực tiếp cho bạn.',
             ),
             _buildSection(
-              '4. Tính năng khám cây',
+              '4. Đổi trả',
+              'Theo chính sách của cửa hàng: đổi hoặc trả hàng trong 30 ngày kể từ ngày nhận hàng (tính đến hết ngày thứ 30), và chỉ nhận nguyên quy cách bán (nguyên bao, chai…), không nhận phần lẻ. Tiền hàng trả được trừ trước vào khoản nợ chưa trả của đơn đó; phần còn lại cửa hàng hoàn cho bạn.',
+            ),
+            _buildSection(
+              '5. Tính năng khám cây',
               'Ảnh cây trồng và ghi chú bạn gửi được chuyển tới dịch vụ AI để phân tích tự động (Google Gemini hoặc Anthropic Claude; với thanh long là mô hình riêng của AgriSage); kết quả và sản phẩm gợi ý là dự đoán của AI, có thể chưa chính xác và chỉ mang tính chất tham khảo, không thay thế tư vấn của cán bộ kỹ thuật. Bạn nên đọc kỹ nhãn thuốc và hỏi thêm cửa hàng trước khi quyết định mua và dùng thuốc.',
             ),
             const SizedBox(height: 24),
             Center(
               child: Text(
-                'Cập nhật lần cuối: 30/11/2026. Bản đầy đủ: web AgriSage, mục "Chính sách & điều khoản".',
+                'Cập nhật lần cuối: 03/12/2026. Bản đầy đủ: web AgriSage, mục "Chính sách & điều khoản".',
                 textAlign: TextAlign.center,
                 style: AppTextStyles.caption.copyWith(color: AppColors.textMuted),
               ),

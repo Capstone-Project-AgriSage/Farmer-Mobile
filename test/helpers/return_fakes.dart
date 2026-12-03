@@ -14,6 +14,8 @@ Map<String, dynamic> returnableJson({
   int conversion = 25,
   List<int>? sourceQty,
   bool pickup = false,
+  String? deadline,
+  String? blockedReason,
 }) {
   final avail = returnable ?? fulfilled - returned;
   final qty = sourceQty ?? [30, 20];
@@ -31,6 +33,7 @@ Map<String, dynamic> returnableJson({
         'returnableBaseQuantity': avail,
         'unitPrice': 780000,
         'conversionToBase': conversion,
+        if (deadline != null) 'returnDeadline': deadline,
         'sources': [
           for (var i = 0; i < qty.length; i++)
             {
@@ -61,11 +64,18 @@ Map<String, dynamic> returnableJson({
         'sources': [],
       },
     ],
+    if (blockedReason != null) 'returnBlockedReason': blockedReason,
   };
 }
 
-Returnable returnableOf({int fulfilled = 50, int returned = 0, List<int>? sourceQty}) =>
-    Returnable.fromJson(returnableJson(fulfilled: fulfilled, returned: returned, sourceQty: sourceQty));
+Returnable returnableOf(
+        {int fulfilled = 50, int returned = 0, List<int>? sourceQty, String? deadline, String? blockedReason}) =>
+    Returnable.fromJson(returnableJson(
+        fulfilled: fulfilled,
+        returned: returned,
+        sourceQty: sourceQty,
+        deadline: deadline,
+        blockedReason: blockedReason));
 
 Map<String, dynamic> returnJson(
   String id, {
