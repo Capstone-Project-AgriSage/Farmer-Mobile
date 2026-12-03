@@ -1,0 +1,391 @@
+import 'package:farmer_mobile/core/network/api_exception.dart';
+import 'package:farmer_mobile/core/network/dio_client.dart';
+import 'package:farmer_mobile/features/exchanges/data/exchange_models.dart';
+import 'package:farmer_mobile/features/exchanges/data/exchange_repository.dart';
+import 'package:farmer_mobile/features/payment/providers/payment_providers.dart';
+import 'package:farmer_mobile/features/products/data/catalog_models.dart';
+import 'package:farmer_mobile/features/returns/data/return_models.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/app_harness.dart';
+import '../../helpers/auth_fakes.dart';
+import '../../helpers/catalog_fakes.dart';
+import '../../helpers/exchange_fakes.dart';
+import '../../helpers/order_fakes.dart';
+import '../../helpers/profile_fakes.dart';
+import '../../helpers/return_fakes.dart';
+
+// EXCHANGES.md, exchange at home (2026-12-02): the store collects the old goods at one of the Farmer's addresses,
+// then delivers the new goods there. Dearer → the Farmer pays the difference through payOS; cheaper → cash brought
+// by the driver or a bank transfer to the account the Farmer typed.
+
+const _bottle = Packaging(
+  id: 'chai',
+  unitName: 'Chai',
+  packagingName: 'Chai 500 ml',
+  conversionToBase: 500,
+  isBaseUnit: false,
+  price: 450000,
+);
+
+ProductDetail _fungicide() => ProductDetail.fromJson(detailJson(id: 'p2', name: 'Thuốc trừ nấm', packagings: [
+      {
+        'id': 'chai',
+        'unitName': 'Chai',
+        'packagingName': 'Chai 500 ml',
+        'conversionToBase': 500,
+        'isBaseUnit': false,
+        'price': 450000.0,
+      },
+    ]));
+
+Future<AppHarness> open(WidgetTester tester, String route, {void Function(AppHarness)? setup}) async {
+  final h = AppHarness()..signIn();
+  h.orders.orders['o1'] = orderOf(id: 'o1', status: 'COMPLETED');
+  h.exchanges.exchangeables['o1'] = returnableOf();
+  h.catalog.all = [product('p2', name: 'Thuốc trừ nấm', fromPrice: 450000)];
+  h.catalog.details['p2'] = _fungicide();
+  h.profile.addresses = [
+    makeAddress('home', isDefault: true, name: 'Nhà', line: 'Số 1'),
+    makeAddress('farm', name: 'Rẫy', line: 'Ấp 7'),
+  ];
+  setup?.call(h);
+  await h.pump(tester, initial: route);
+  await tester.pumpAndSettle();
+  return h;
+}
+
+Future<void> tapKey(WidgetTester tester, String key) async {
+  final f = find.byKey(Key(key));
+  if (f.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+  }
+  await tester.ensureVisible(f);
+  await tester.pump(); // lay out the new scroll offset before hit-testing
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
+
+Future<void> typeKey(WidgetTester tester, String key, String text) async {
+  final f = find.byKey(Key(key));
+  if (f.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+  }
+  await tester.ensureVisible(f);
+  await tester.pump();
+  await tester.enterText(f, text);
+  await tester.pump();
+}
+
+String textOf(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
+
+/// [bags] bao lúa đổi lại (780.000đ/bao), 2 chai thuốc (900.000đ), lý do.
+Future<void> fillForm(WidgetTester tester, {int bags = 2}) async {
+  for (var i = 0; i < bags; i++) {
+    await tapKey(tester, 'exc_oi1_plus');
+  }
+  await tapKey(tester, 'exc_add_replacement');
+  await tester.tap(find.byKey(const Key('exc_product_p2')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('exc_pick_plus')));
+  await tester.pump();
+  await tester.tap(find.byKey(const Key('exc_pick_add')));
+  await tester.pumpAndSettle();
+  await typeKey(tester, 'exc_reason', 'Cần thuốc trị nấm');
+}
+
+Future<void> submit(WidgetTester tester) => tapKey(tester, 'exc_submit');
+
+/// The error box sits under the form; scroll to it and read it.
+Future<String> errorText(WidgetTester tester) async {
+  final box = find.byKey(const Key('exc_error'));
+  await tester.scrollUntilVisible(box, 200, scrollable: find.byType(Scrollable).first);
+  return tester.widget<Text>(find.descendant(of: box, matching: find.byType(Text))).data!;
+}
+
+/// Đổi tại nhà đã chốt: đơn thay thế giao tận nhà, còn [remaining] phải trả.
+ExchangeDetail completedAtHome({
+  double difference = 120000,
+  double remaining = 120000,
+  String orderStatus = 'PENDING_CONFIRMATION',
+  String refundMethod = 'CASH_ON_DELIVERY',
+  Map<String, dynamic>? bank,
+  List<Map<String, dynamic>> refunds = const [],
+}) =>
+    ExchangeDetail.fromJson(exchangeJson('e1',
+        status: 'COMPLETED',
+        difference: difference,
+        condition: 'RESELLABLE',
+        replacementOrderId: 'o9',
+        method: 'AT_HOME',
+        refundMethod: refundMethod,
+        refundBank: bank,
+        refunds: refunds,
+        collection: pickupCollectionJson(pickups: [pickupAttemptJson('PICKED_UP')]),
+        replacement: {
+          'orderId': 'o9',
+          'orderNumber': 'DH-o9',
+          'orderStatus': orderStatus,
+          'fulfillmentType': 'DELIVERY',
+          'remainingToPay': remaining,
+        }));
+
+void main() {
+  group('Gửi yêu cầu: chọn cách đổi', () {
+    testWidgets('mặc định đổi tại cửa hàng: gửi như trước, không địa chỉ, không cách hoàn tiền', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange');
+      expect(find.byKey(const Key('exc_pickup_address')), findsNothing);
+      expect(find.byKey(const Key('exc_refund')), findsNothing);
+      await fillForm(tester);
+      await submit(tester);
+
+      final c = h.exchanges.creates.single;
+      expect(c.method, ExchangeMethod.inStore);
+      expect(c.pickupAddressId, isNull);
+      expect(c.refundMethod, isNull);
+      expect(c.refundBank, isNull);
+    });
+
+    testWidgets('đổi tại nhà: địa chỉ mặc định, tiền mặt qua tài xế', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange');
+      await fillForm(tester);
+      await tapKey(tester, 'exc_method_pickup');
+      await tester.ensureVisible(find.byKey(const Key('exc_pickup_address')));
+      expect(find.textContaining('Nhà · Số 1'), findsOneWidget);
+      expect(find.textContaining('nhân viên đến lấy hàng cần đổi'), findsOneWidget);
+      await submit(tester);
+
+      final c = h.exchanges.creates.single;
+      expect(c.method, ExchangeMethod.atHome);
+      expect(c.pickupAddressId, 'home');
+      expect(c.refundMethod, ExchangeRefundMethod.cashOnDelivery);
+      expect(c.refundBank, isNull);
+    });
+
+    testWidgets('chọn địa chỉ khác thì gửi địa chỉ đó', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange');
+      await fillForm(tester);
+      await tapKey(tester, 'exc_method_pickup');
+      await tapKey(tester, 'exc_pickup_address');
+      await tester.tap(find.textContaining('Rẫy · Ấp 7').last);
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(h.exchanges.creates.single.pickupAddressId, 'farm');
+    });
+
+    testWidgets('chưa có địa chỉ: nhắc thêm địa chỉ, KHÔNG gọi API', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange', setup: (h) => h.profile.addresses = []);
+      await fillForm(tester);
+      await tapKey(tester, 'exc_method_pickup');
+      expect(find.byKey(const Key('exc_no_address')), findsOneWidget);
+      expect(find.byKey(const Key('exc_add_address')), findsOneWidget);
+      await submit(tester);
+      expect(await errorText(tester), 'Thêm hoặc chọn địa chỉ để cửa hàng đến lấy hàng.');
+      expect(h.exchanges.creates, isEmpty);
+    });
+
+    testWidgets('chuyển khoản: thiếu thông tin hoặc số tài khoản sai thì báo, đủ thì gửi', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange');
+      await fillForm(tester);
+      await tapKey(tester, 'exc_method_pickup');
+      await tapKey(tester, 'exc_refund_transfer');
+
+      await submit(tester);
+      expect(await errorText(tester), 'Nhập tên ngân hàng và tên chủ tài khoản để nhận tiền hoàn.');
+
+      await typeKey(tester, 'exc_bank_name', ' Vietcombank ');
+      await typeKey(tester, 'exc_bank_holder', ' NGUYEN VAN HUNG ');
+      await typeKey(tester, 'exc_bank_account', '12a45');
+      await submit(tester);
+      expect(await errorText(tester), 'Số tài khoản gồm 6 đến 30 chữ số.');
+      expect(h.exchanges.creates, isEmpty);
+
+      await typeKey(tester, 'exc_bank_account', ' 0123456789 ');
+      await submit(tester);
+      final c = h.exchanges.creates.single;
+      expect(c.refundMethod, ExchangeRefundMethod.bankTransfer);
+      expect(c.refundBank!.toJson(),
+          {'bankName': 'Vietcombank', 'accountNumber': '0123456789', 'accountHolder': 'NGUYEN VAN HUNG'});
+    });
+
+    testWidgets('quay lại đổi tại cửa hàng: không gửi ngân hàng đã nhập', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange');
+      await fillForm(tester);
+      await tapKey(tester, 'exc_method_pickup');
+      await tapKey(tester, 'exc_refund_transfer');
+      await typeKey(tester, 'exc_bank_name', 'Vietcombank');
+      await tapKey(tester, 'exc_method_drop_off');
+      expect(find.byKey(const Key('exc_refund')), findsNothing);
+      await submit(tester);
+      final c = h.exchanges.creates.single;
+      expect(c.method, ExchangeMethod.inStore);
+      expect(c.refundBank, isNull);
+    });
+
+    testWidgets('hàng mới ước tính đắt hơn: nhắc trả chênh lệch qua payOS', (tester) async {
+      await open(tester, '/orders/o1/exchange');
+      await fillForm(tester, bags: 1); // 780.000đ đổi lấy 900.000đ
+      await tapKey(tester, 'exc_method_pickup');
+      expect(textOf(tester, 'exc_refund_hint'), contains('ước tính đắt hơn'));
+    });
+  });
+
+  group('Chi tiết đổi tại nhà', () {
+    testWidgets('đã duyệt: nói nhân viên sẽ đến lấy, hiện lượt lấy hàng và cách nhận tiền hoàn', (tester) async {
+      await open(tester, '/exchanges/e1', setup: (h) {
+        h.exchanges.details['e1'] = ExchangeDetail.fromJson(exchangeJson('e1',
+            status: 'APPROVED',
+            method: 'AT_HOME',
+            refundMethod: 'BANK_TRANSFER',
+            refundBank: {'bankName': 'Vietcombank', 'accountNumber': '0123456789', 'accountHolder': 'NGUYEN VAN HUNG'},
+            collection: pickupCollectionJson(pickups: [pickupAttemptJson('ASSIGNED')])));
+      });
+      expect(textOf(tester, 'exchange_number'), 'TH-e1 · Đổi tại nhà');
+      expect(textOf(tester, 'exchange_status'), 'Đã duyệt');
+      expect(find.textContaining('Nhân viên cửa hàng sẽ đến lấy hàng cần đổi'), findsOneWidget);
+      expect(find.text('Cửa hàng đến lấy hàng đổi'), findsOneWidget);
+      expect(textOf(tester, 'exchange_refund_method'), 'Chuyển khoản');
+      expect(textOf(tester, 'exchange_refund_bank'), 'Vietcombank · •••• 6789 · NGUYEN VAN HUNG');
+      expect(find.textContaining('0123456789'), findsNothing, reason: 'số tài khoản che bớt');
+      expect(find.byKey(const Key('exchange_pay_card')), findsNothing);
+    });
+
+    testWidgets('đã chốt, hàng mới đắt hơn: chờ trả chênh lệch; bấm thanh toán mở payOS cho đơn thay thế',
+        (tester) async {
+      final h = await open(tester, '/exchanges/e1', setup: (h) => h.exchanges.details['e1'] = completedAtHome());
+      expect(textOf(tester, 'exchange_status'), 'Chờ bạn thanh toán chênh lệch');
+      expect(textOf(tester, 'exchange_pay_amount'), '120.000đ');
+
+      await tapKey(tester, 'exchange_pay_difference');
+      expect(h.payments.calls, ['create:o9']);
+      expect(find.text('PAYOS pay1'), findsOneWidget);
+      expect(h.container.read(pendingPaymentProvider)?.orderId, 'o9');
+    });
+
+    testWidgets('đã trả đủ, đơn đang giao: nhãn Đang giao hàng mới, không còn nút thanh toán', (tester) async {
+      await open(tester, '/exchanges/e1',
+          setup: (h) => h.exchanges.details['e1'] = completedAtHome(remaining: 0, orderStatus: 'SHIPPING'));
+      expect(textOf(tester, 'exchange_status'), 'Đang giao hàng mới');
+      expect(find.byKey(const Key('exchange_pay_card')), findsNothing);
+    });
+
+    testWidgets('hàng mới rẻ hơn, tiền mặt: báo tài xế mang tiền đến và cần ký nhận', (tester) async {
+      await open(tester, '/exchanges/e1', setup: (h) {
+        h.exchanges.details['e1'] = completedAtHome(difference: -50000, remaining: 0, orderStatus: 'CONFIRMED', refunds: [
+          {
+            'refundNumber': 'RF-1',
+            'refundMethod': 'CASH',
+            'amount': 50000,
+            'status': 'PENDING',
+            'requestedAt': '2026-12-02T04:00:00Z',
+          }
+        ]);
+      });
+      expect(textOf(tester, 'exchange_status'), 'Đang giao hàng mới');
+      expect(textOf(tester, 'exchange_refund_method'), 'Tiền mặt, nhân viên giao hàng mang đến');
+      expect(textOf(tester, 'exchange_refund_cash_pending'), contains('50.000đ'));
+    });
+
+    testWidgets('đơn thay thế đã giao xong: Hoàn tất', (tester) async {
+      await open(tester, '/exchanges/e1',
+          setup: (h) => h.exchanges.details['e1'] = completedAtHome(remaining: 0, orderStatus: 'COMPLETED'));
+      expect(textOf(tester, 'exchange_status'), 'Hoàn tất');
+    });
+
+    testWidgets('đổi tại cửa hàng: không có mục lấy hàng, hoàn tiền hay thanh toán', (tester) async {
+      await open(tester, '/exchanges/e1', setup: (h) => h.exchanges.details['e1'] = exchangeOf('e1'));
+      expect(textOf(tester, 'exchange_number'), 'TH-e1');
+      expect(find.text('Cửa hàng đến lấy hàng đổi'), findsNothing);
+      expect(find.byKey(const Key('exchange_refund_method')), findsNothing);
+      expect(find.byKey(const Key('exchange_pay_card')), findsNothing);
+    });
+  });
+
+  group('Body gửi lên và lỗi', () {
+    const lines = [
+      ReturnLineRequest(orderItemId: 'oi1', baseQuantity: 25, reasonCode: 'OTHER', deliveryItemLotAllocationId: 'al0'),
+    ];
+    const replacements = [
+      ReplacementChoice(storeProductId: 'p2', productName: 'Thuốc trừ nấm', packaging: _bottle, quantity: 2),
+    ];
+    const bank = ExchangeRefundBank(bankName: ' VCB ', accountNumber: ' 0123456789 ', accountHolder: ' A ');
+
+    Map<String, dynamic> body({String method = ExchangeMethod.atHome, String? refund, ExchangeRefundBank? b}) =>
+        ExchangeRepository.body(
+          orderId: 'o1',
+          requestKey: 'k1',
+          reason: 'x',
+          lines: lines,
+          replacements: replacements,
+          method: method,
+          pickupAddressId: 'home',
+          refundMethod: refund,
+          refundBank: b,
+        );
+
+    test('tại cửa hàng: không có trường nào của đổi tại nhà', () {
+      final b = body(method: ExchangeMethod.inStore, refund: ExchangeRefundMethod.bankTransfer, b: bank);
+      expect(b.keys, ['orderId', 'requestKey', 'reason', 'items', 'replacements']);
+    });
+
+    test('tại nhà, tiền mặt: địa chỉ + cách hoàn, bỏ ngân hàng', () {
+      final b = body(refund: ExchangeRefundMethod.cashOnDelivery, b: bank);
+      expect(b['method'], 'AT_HOME');
+      expect(b['pickupAddressId'], 'home');
+      expect(b['refundMethod'], 'CASH_ON_DELIVERY');
+      expect(b.containsKey('refundBank'), isFalse);
+    });
+
+    test('tại nhà, chưa chọn cách hoàn: mặc định tiền mặt', () {
+      expect(body()['refundMethod'], 'CASH_ON_DELIVERY');
+    });
+
+    test('tại nhà, chuyển khoản: gửi ngân hàng đã trim', () {
+      final b = body(refund: ExchangeRefundMethod.bankTransfer, b: bank);
+      expect(b['refundBank'], {'bankName': 'VCB', 'accountNumber': '0123456789', 'accountHolder': 'A'});
+    });
+
+    test('đọc chi tiết từ API: cách đổi, ngân hàng, đơn thay thế', () {
+      final d = completedAtHome(bank: {'bankName': 'VCB', 'accountNumber': '123', 'accountHolder': 'A'});
+      expect(d.atHome, isTrue);
+      expect(d.remainingToPay, 120000);
+      expect(d.replacementOrder!.fulfillmentType, 'DELIVERY');
+      expect(d.refundBank!.maskedAccount, '123', reason: 'số ngắn thì không che');
+      final old = ExchangeDetail.fromJson(exchangeJson('e2')..remove('method'));
+      expect(old.atHome, isFalse, reason: 'bản API cũ không có method');
+      expect(old.replacementOrder, isNull);
+    });
+
+    final cases = <String, String>{
+      'An exchange at home needs a registered customer; a walk-in customer exchanges at the store.':
+          'chỉ dành cho khách có tài khoản',
+      'Bank details: name up to 100 characters, account number of 6 to 30 digits, holder up to 150 characters.':
+          '6 đến 30 chữ số',
+      'An exchange at home needs the pickup address.': 'Địa chỉ lấy hàng không hợp lệ',
+    };
+    cases.forEach((detail, expected) {
+      test('422 "$detail" → tiếng Việt', () async {
+        final adapter = FakeAdapter((o) => jsonBody(422, {'status': 422, 'detail': detail}));
+        final repo = ExchangeRepository(createApiDio(
+          baseUrl: 'http://test',
+          storage: MemoryTokenStorage(),
+          onSessionExpired: () async {},
+          adapter: adapter,
+        ));
+        await expectLater(
+          repo.create(
+            orderId: 'o1',
+            requestKey: 'k1',
+            reason: 'x',
+            lines: lines,
+            replacements: replacements,
+            method: ExchangeMethod.atHome,
+            pickupAddressId: 'home',
+          ),
+          throwsA(isA<ApiException>().having((e) => e.message, 'message', contains(expected))),
+        );
+      });
+    });
+  });
+}

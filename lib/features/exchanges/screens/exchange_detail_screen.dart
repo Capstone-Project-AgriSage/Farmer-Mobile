@@ -10,8 +10,11 @@ import '../../../router/app_router.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
 import '../../orders/widgets/order_widgets.dart';
+import '../../payment/providers/payment_providers.dart';
+import '../../payment/widgets/payment_actions.dart';
 import '../../returns/data/return_models.dart';
 import '../../returns/providers/return_providers.dart';
+import '../../returns/screens/return_detail_screen.dart' show ReturnPickupView;
 import '../data/exchange_models.dart';
 import '../data/exchange_repository.dart';
 import '../providers/exchange_providers.dart';
@@ -61,6 +64,18 @@ class _ExchangeDetailScreenState extends ConsumerState<ExchangeDetailScreen> {
     }
   }
 
+  /// Đổi tại nhà, hàng mới đắt hơn: trả phần chênh lệch của đơn thay thế qua payOS, như một đơn mua online.
+  Future<void> _payDifference(ExchangeDetail d) async {
+    final orderId = d.replacementOrder?.orderId;
+    if (orderId == null) return;
+    await openPayosPayment(
+      router: GoRouter.of(context),
+      messenger: ScaffoldMessenger.of(context),
+      start: () => ref.read(paymentLauncherProvider).startOrderPayment(orderId),
+    );
+    if (mounted) await _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final detail = ref.watch(exchangeDetailProvider(widget.exchangeId));
@@ -98,6 +113,22 @@ class _ExchangeDetailScreenState extends ConsumerState<ExchangeDetailScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               _Header(detail: x),
+              if (x.remainingToPay > 0) ...[
+                const SizedBox(height: 12),
+                _PayDifferenceCard(amount: x.remainingToPay, onPay: () => _payDifference(x)),
+              ],
+              if (x.atHome && ReturnPickupView.shows(x.returnDetail)) ...[
+                const SizedBox(height: 12),
+                SectionCard(
+                  icon: Icons.local_shipping_outlined,
+                  title: 'Cửa hàng đến lấy hàng đổi',
+                  child: ReturnPickupView(detail: x.returnDetail),
+                ),
+              ],
+              if (x.atHome) ...[
+                const SizedBox(height: 12),
+                _RefundSection(detail: x),
+              ],
               const SizedBox(height: 12),
               SectionCard(
                 icon: Icons.timeline,
@@ -180,14 +211,18 @@ class _Header extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(detail.returnDetail.returnNumber,
+          Text(
+              detail.atHome
+                  ? '${detail.returnDetail.returnNumber} · ${ExchangeMethod.label(detail.method)}'
+                  : detail.returnDetail.returnNumber,
+              key: const Key('exchange_number'),
               style: AppTextStyles.caption.copyWith(color: fg, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text(ExchangeStatus.label(detail.status),
+          Text(detail.progressLabel,
               key: const Key('exchange_status'),
               style: AppTextStyles.h3.copyWith(color: fg)),
           const SizedBox(height: 6),
-          Text(ExchangeStatus.hint(detail.status),
+          Text(detail.progressHint,
               style: AppTextStyles.bodySmall.copyWith(color: fg)),
           const SizedBox(height: 8),
           InkWell(
@@ -209,6 +244,83 @@ class _Header extends StatelessWidget {
                       AppTextStyles.bodySmall.copyWith(color: fg, fontWeight: FontWeight.w700)),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Đổi tại nhà, hàng mới đắt hơn: còn phải trả phần chênh lệch để cửa hàng giao hàng.
+class _PayDifferenceCard extends StatelessWidget {
+  const _PayDifferenceCard({required this.amount, required this.onPay});
+
+  final double amount;
+  final VoidCallback onPay;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const Key('exchange_pay_card'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: AppColors.statusWarningSurface, borderRadius: BorderRadius.circular(18)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Cần thanh toán chênh lệch', style: AppTextStyles.labelLarge),
+            const SizedBox(height: 4),
+            Text(formatVnd(amount),
+                key: const Key('exchange_pay_amount'),
+                style: AppTextStyles.h3.copyWith(color: AppColors.statusWarning)),
+            const SizedBox(height: 4),
+            Text('Thanh toán qua payOS. Sau khi nhận tiền, cửa hàng xác nhận và giao hàng mới tới bạn.',
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                key: const Key('exchange_pay_difference'),
+                onPressed: onPay,
+                style: ElevatedButton.styleFrom(minimumSize: const Size(0, 50)),
+                icon: const Icon(Icons.qr_code_2),
+                label: const Text('Thanh toán chênh lệch'),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// Đổi tại nhà: nếu cửa hàng phải hoàn tiền thì nhận thế nào (số tài khoản che bớt).
+class _RefundSection extends StatelessWidget {
+  const _RefundSection({required this.detail});
+
+  final ExchangeDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final bank = detail.refundBank;
+    final cash = detail.returnDetail.refunds
+        .where((r) => r.method == 'CASH' && r.status == 'PENDING')
+        .firstOrNull;
+    return SectionCard(
+      icon: Icons.payments_outlined,
+      title: 'Nhận tiền hoàn chênh lệch',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(ExchangeRefundMethod.label(detail.refundMethod ?? ExchangeRefundMethod.cashOnDelivery),
+              key: const Key('exchange_refund_method'), style: AppTextStyles.bodyMedium),
+          if (bank != null)
+            Text('${bank.bankName} · ${bank.maskedAccount} · ${bank.accountHolder}',
+                key: const Key('exchange_refund_bank'),
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+          if (cash != null)
+            Text('Nhân viên giao hàng sẽ đưa bạn ${formatVnd(cash.amount)} khi giao hàng mới; bạn ký nhận trên máy.',
+                key: const Key('exchange_refund_cash_pending'),
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+          if (cash == null)
+            Text('Chỉ dùng khi hàng mới rẻ hơn hàng đổi lại.',
+                style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
         ],
       ),
     );
