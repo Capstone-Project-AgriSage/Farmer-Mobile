@@ -28,7 +28,7 @@ class PrivacyScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Bản tóm tắt, cập nhật 30/11/2026. Bản đầy đủ nằm trên web AgriSage, mục "Chính sách & điều khoản".',
+                      'Bản tóm tắt, cập nhật 03/12/2026. Bản đầy đủ nằm trên web AgriSage, mục "Chính sách & điều khoản".',
                       style: AppTextStyles.bodySmall.copyWith(color: const Color(0xFF1B5E20), fontWeight: FontWeight.w600, height: 1.4),
                     ),
                   ),
@@ -41,6 +41,8 @@ class PrivacyScreen extends StatelessWidget {
               '• Tài khoản: họ tên, số điện thoại, email (nếu có). Mật khẩu chỉ được lưu dưới dạng băm, không ai đọc được mật khẩu gốc.\n'
               '• Địa chỉ giao hàng. Toạ độ chỉ được lưu khi bạn bấm "Dùng vị trí hiện tại".\n'
               '• Đơn hàng, thanh toán, hoá đơn, đổi trả, hạn mức mua chịu và sổ nợ.\n'
+              '• Tên ngân hàng, số tài khoản và chủ tài khoản: chỉ khi bạn chọn nhận tiền hoàn đổi hàng bằng chuyển khoản; '
+              'chỉ bạn và cửa hàng xem được.\n'
               '• Ảnh cây trồng, loại cây và ghi chú khi bạn chẩn đoán.',
             ),
             _buildSection(

@@ -20,6 +20,12 @@ Map<String, dynamic> exchangeJson(
   String condition = 'PENDING_INSPECTION',
   String? replacementOrderId,
   List<Map<String, dynamic>>? history,
+  String method = 'IN_STORE',
+  String? refundMethod,
+  Map<String, dynamic>? refundBank,
+  Map<String, dynamic>? replacement,
+  Map<String, dynamic>? collection,
+  List<Map<String, dynamic>> refunds = const [],
 }) {
   final returnStatus = switch (status) {
     'READY_TO_COMPLETE' => 'INSPECTED',
@@ -43,9 +49,19 @@ Map<String, dynamic> exchangeJson(
     'settlementReference': null,
     'createdAt': '2026-12-01T02:00:00Z',
     'completedAt': status == 'COMPLETED' ? '2026-12-02T04:00:00Z' : null,
+    'method': method,
+    'refundMethod': refundMethod,
+    'refundBank': refundBank,
+    'replacement': replacement,
     'return': {
       ...returnJson('rt-$id',
-          status: returnStatus, orderId: orderId, total: returnTotal, debt: debt, condition: condition),
+          status: returnStatus,
+          orderId: orderId,
+          total: returnTotal,
+          debt: debt,
+          condition: condition,
+          collection: collection,
+          refunds: refunds),
       'returnNumber': 'TH-$id',
     },
     'originalItems': [
@@ -130,6 +146,10 @@ class FakeExchangeRepository extends ExchangeRepository {
         String reason,
         List<ReturnLineRequest> lines,
         List<ReplacementChoice> replacements,
+        String method,
+        String? pickupAddressId,
+        String? refundMethod,
+        ExchangeRefundBank? refundBank,
       })> creates = [];
   ({String id, String reason})? lastCancel;
 
@@ -152,6 +172,10 @@ class FakeExchangeRepository extends ExchangeRepository {
     required String reason,
     required List<ReturnLineRequest> lines,
     required List<ReplacementChoice> replacements,
+    String method = ExchangeMethod.inStore,
+    String? pickupAddressId,
+    String? refundMethod,
+    ExchangeRefundBank? refundBank,
   }) async {
     calls.add('create');
     creates.add((
@@ -160,6 +184,10 @@ class FakeExchangeRepository extends ExchangeRepository {
       reason: reason,
       lines: lines,
       replacements: replacements,
+      method: method,
+      pickupAddressId: pickupAddressId,
+      refundMethod: refundMethod,
+      refundBank: refundBank,
     ));
     await createGate;
     if (createError != null) throw createError!;

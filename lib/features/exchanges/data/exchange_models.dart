@@ -58,6 +58,74 @@ abstract class ExchangeStatus {
   static bool isFailed(String s) => s == rejected || s == cancelled;
 }
 
+/// Đổi tại cửa hàng hay tại nhà (EXCHANGES.md, đổi tại nhà).
+abstract class ExchangeMethod {
+  static const inStore = 'IN_STORE';
+  static const atHome = 'AT_HOME';
+
+  static String label(String m) => m == atHome ? 'Đổi tại nhà' : 'Đổi tại cửa hàng';
+}
+
+/// Khi cửa hàng phải hoàn tiền chênh lệch (hàng mới rẻ hơn) của một lần đổi tại nhà.
+abstract class ExchangeRefundMethod {
+  static const cashOnDelivery = 'CASH_ON_DELIVERY';
+  static const bankTransfer = 'BANK_TRANSFER';
+
+  static String label(String m) =>
+      m == bankTransfer ? 'Chuyển khoản' : 'Tiền mặt, nhân viên giao hàng mang đến';
+}
+
+/// Tài khoản nhận tiền hoàn khi chọn chuyển khoản. Chỉ dùng cho lần đổi này.
+class ExchangeRefundBank {
+  const ExchangeRefundBank({required this.bankName, required this.accountNumber, required this.accountHolder});
+
+  final String bankName;
+  final String accountNumber;
+  final String accountHolder;
+
+  /// Số tài khoản che bớt, chỉ hiện 4 số cuối.
+  String get maskedAccount =>
+      accountNumber.length <= 4 ? accountNumber : '•••• ${accountNumber.substring(accountNumber.length - 4)}';
+
+  static ExchangeRefundBank? fromJson(Object? json) => json is Map<String, dynamic>
+      ? ExchangeRefundBank(
+          bankName: json['bankName'] as String? ?? '',
+          accountNumber: json['accountNumber'] as String? ?? '',
+          accountHolder: json['accountHolder'] as String? ?? '',
+        )
+      : null;
+
+  Map<String, dynamic> toJson() =>
+      {'bankName': bankName.trim(), 'accountNumber': accountNumber.trim(), 'accountHolder': accountHolder.trim()};
+}
+
+/// Đơn hàng thay thế sau khi chốt: đổi tại nhà thì còn chờ khách trả chênh lệch (payOS) và chờ giao.
+class ExchangeReplacementOrder {
+  const ExchangeReplacementOrder({
+    required this.orderId,
+    required this.orderNumber,
+    required this.orderStatus,
+    required this.fulfillmentType,
+    required this.remainingToPay,
+  });
+
+  final String orderId;
+  final String orderNumber;
+  final String orderStatus;
+  final String fulfillmentType;
+  final double remainingToPay;
+
+  static ExchangeReplacementOrder? fromJson(Object? json) => json is Map<String, dynamic>
+      ? ExchangeReplacementOrder(
+          orderId: json['orderId'] as String? ?? '',
+          orderNumber: json['orderNumber'] as String? ?? '',
+          orderStatus: json['orderStatus'] as String? ?? '',
+          fulfillmentType: json['fulfillmentType'] as String? ?? '',
+          remainingToPay: asDoubleOr0(json['remainingToPay']),
+        )
+      : null;
+}
+
 /// Tên một dòng lịch sử (`EXCHANGE_*` của nhật ký).
 String exchangeHistoryLabel(String action) => switch (action) {
       'EXCHANGE_REQUESTED' => 'Gửi yêu cầu đổi hàng',
@@ -68,6 +136,9 @@ String exchangeHistoryLabel(String action) => switch (action) {
       'EXCHANGE_INSPECT' => 'Cửa hàng kiểm tra hàng',
       'EXCHANGE_COMPLETE_INSPECTION' => 'Kiểm tra xong, đã tính tiền chênh lệch',
       'EXCHANGE_COMPLETE' => 'Đổi hàng hoàn tất',
+      'EXCHANGE_ASSIGN_PICKUP' => 'Cửa hàng hẹn người đến lấy hàng',
+      'EXCHANGE_CANCEL_PICKUP' => 'Cửa hàng huỷ lượt đến lấy hàng',
+      'EXCHANGE_CHANGE_METHOD' => 'Cửa hàng đổi cách đổi hàng',
       _ => 'Cập nhật yêu cầu',
     };
 
@@ -236,7 +307,48 @@ class ExchangeDetail {
     this.replacementOrderId,
     this.replacementOrderNumber,
     this.completedAt,
+    this.method = ExchangeMethod.inStore,
+    this.refundMethod,
+    this.refundBank,
+    this.replacementOrder,
   });
+
+  /// [ExchangeMethod.inStore] hoặc [ExchangeMethod.atHome].
+  final String method;
+  final String? refundMethod;
+  final ExchangeRefundBank? refundBank;
+  final ExchangeReplacementOrder? replacementOrder;
+
+  bool get atHome => method == ExchangeMethod.atHome;
+
+  /// Còn phải trả qua payOS cho đơn thay thế (đổi tại nhà, hàng mới đắt hơn).
+  double get remainingToPay => replacementOrder?.remainingToPay ?? 0;
+
+  /// Nhãn trạng thái: đổi tại nhà đã chốt thì nói tiếp đang chờ trả tiền hay đang giao (không có trạng thái riêng).
+  String get progressLabel {
+    final order = replacementOrder;
+    if (status == ExchangeStatus.completed && atHome && order != null) {
+      if (order.remainingToPay > 0) return 'Chờ bạn thanh toán chênh lệch';
+      if (order.orderStatus != 'COMPLETED') return 'Đang giao hàng mới';
+    }
+    return ExchangeStatus.label(status);
+  }
+
+  /// Bước tiếp theo, theo cách đổi.
+  String get progressHint {
+    if (!atHome) return ExchangeStatus.hint(status);
+    final order = replacementOrder;
+    return switch (status) {
+      ExchangeStatus.approved => 'Cửa hàng đã đồng ý. Nhân viên cửa hàng sẽ đến lấy hàng cần đổi tại địa chỉ bạn chọn.',
+      ExchangeStatus.readyToComplete =>
+        'Đã kiểm tra xong. Cửa hàng sẽ chốt tiền chênh lệch rồi giao hàng mới tới bạn.',
+      ExchangeStatus.completed when order != null && order.remainingToPay > 0 =>
+        'Hàng mới đắt hơn hàng đổi lại. Vui lòng thanh toán phần chênh lệch để cửa hàng giao hàng.',
+      ExchangeStatus.completed when order != null && order.orderStatus != 'COMPLETED' =>
+        'Đã chốt đổi hàng. Cửa hàng đang chuẩn bị và giao hàng mới tới bạn.',
+      _ => ExchangeStatus.hint(status),
+    };
+  }
 
   final String id;
   final String orderId;
@@ -296,5 +408,9 @@ class ExchangeDetail {
           for (final h in (json['history'] as List? ?? const []))
             ExchangeHistoryEntry.fromJson(h as Map<String, dynamic>),
         ],
+        method: json['method'] as String? ?? ExchangeMethod.inStore,
+        refundMethod: json['refundMethod'] as String?,
+        refundBank: ExchangeRefundBank.fromJson(json['refundBank']),
+        replacementOrder: ExchangeReplacementOrder.fromJson(json['replacement']),
       );
 }

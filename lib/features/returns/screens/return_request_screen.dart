@@ -10,12 +10,14 @@ import '../../../shared/widgets/empty_data_widget.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
 import '../../../data/models/address.dart';
-import '../../../router/app_router.dart';
 import '../../orders/providers/order_providers.dart';
 import '../../profile/providers/profile_providers.dart';
 import '../data/return_models.dart';
 import '../data/return_repository.dart';
 import '../providers/return_providers.dart';
+import '../widgets/collection_method_field.dart';
+
+export '../widgets/collection_method_field.dart' show defaultPickupAddress;
 
 /// Chọn hàng, số lượng và lý do để gửi yêu cầu trả hàng cho một đơn.
 class ReturnRequestScreen extends ConsumerStatefulWidget {
@@ -197,7 +199,7 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                 const SizedBox(height: 12),
               ],
               const SizedBox(height: 4),
-              _CollectionField(
+              CollectionMethodField(
                 method: _method,
                 selectedId: _pickupAddressId,
                 enabled: !_submitting,
@@ -387,113 +389,6 @@ class _ItemCard extends StatelessWidget {
             ],
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// Địa chỉ mặc định trong sổ địa chỉ, nếu không có thì địa chỉ đầu tiên.
-Address? defaultPickupAddress(List<Address> addresses) {
-  if (addresses.isEmpty) return null;
-  return addresses.firstWhere((a) => a.isDefault, orElse: () => addresses.first);
-}
-
-/// Hàng trả về cửa hàng thế nào (FLOW_4 §6): cửa hàng cử nhân viên đến lấy tại một địa chỉ trong sổ địa chỉ, hoặc
-/// bác tự mang đến.
-class _CollectionField extends ConsumerWidget {
-  const _CollectionField({
-    required this.method,
-    required this.selectedId,
-    required this.enabled,
-    required this.onMethod,
-    required this.onAddress,
-  });
-
-  final String method;
-  final String? selectedId;
-  final bool enabled;
-  final ValueChanged<String> onMethod;
-  final ValueChanged<String?> onAddress;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final addressesAsync = ref.watch(addressesProvider);
-    final addresses = addressesAsync.valueOrNull ?? const <Address>[];
-    final chosen = addresses.where((a) => a.id == selectedId).firstOrNull ?? defaultPickupAddress(addresses);
-    final pickup = method == ReturnCollection.staffPickup;
-    // A Material (not a coloured Container) so the radio tiles keep their ink.
-    return Material(
-      key: const Key('ret_collection'),
-      color: AppColors.surfaceSecondary,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Cách trả hàng', style: AppTextStyles.labelLarge),
-          RadioGroup<String>(
-            groupValue: method,
-            onChanged: (v) {
-              if (enabled && v != null) onMethod(v);
-            },
-            child: Column(
-              children: [
-                RadioListTile<String>(
-                  key: const Key('ret_method_pickup'),
-                  contentPadding: EdgeInsets.zero,
-                  enabled: enabled,
-                  value: ReturnCollection.staffPickup,
-                  title: const Text('Nhờ cửa hàng đến lấy'),
-                  subtitle: const Text('Nhân viên cửa hàng đến địa chỉ bạn chọn sau khi duyệt'),
-                ),
-                RadioListTile<String>(
-                  key: const Key('ret_method_drop_off'),
-                  contentPadding: EdgeInsets.zero,
-                  enabled: enabled,
-                  value: ReturnCollection.storeDropOff,
-                  title: const Text('Tự mang đến cửa hàng'),
-                ),
-              ],
-            ),
-          ),
-          if (pickup) ...[
-            const SizedBox(height: 4),
-            if (addressesAsync.isLoading && addresses.isEmpty)
-              const LinearProgressIndicator()
-            else if (chosen == null) ...[
-              Text('Bạn chưa có địa chỉ nào. Thêm địa chỉ để cửa hàng đến lấy hàng.',
-                  key: const Key('ret_no_address'),
-                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusWarning)),
-              TextButton.icon(
-                key: const Key('ret_add_address'),
-                onPressed: enabled
-                    ? () async {
-                        await context.push('${AppRoutes.profile}/addresses/add');
-                        ref.invalidate(addressesProvider);
-                      }
-                    : null,
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: const Text('Thêm địa chỉ'),
-              ),
-            ] else
-              DropdownButtonFormField<String>(
-                key: const Key('ret_pickup_address'),
-                initialValue: chosen.id,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Lấy hàng tại'),
-                items: [
-                  for (final a in addresses)
-                    DropdownMenuItem(
-                      value: a.id,
-                      child: Text('${a.recipientName} · ${a.fullAddress}', overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: enabled ? onAddress : null,
-              ),
-          ],
-        ],
-        ),
       ),
     );
   }

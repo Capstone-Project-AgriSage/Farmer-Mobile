@@ -39,6 +39,10 @@ class ExchangeRepository {
     required String reason,
     required List<ReturnLineRequest> lines,
     required List<ReplacementChoice> replacements,
+    String method = ExchangeMethod.inStore,
+    String? pickupAddressId,
+    String? refundMethod,
+    ExchangeRefundBank? refundBank,
   }) =>
       apiCall(
         () async {
@@ -50,6 +54,10 @@ class ExchangeRepository {
               reason: reason,
               lines: lines,
               replacements: replacements,
+              method: method,
+              pickupAddressId: pickupAddressId,
+              refundMethod: refundMethod,
+              refundBank: refundBank,
             ),
           );
           return ExchangeDetail.fromJson(res.data!);
@@ -58,21 +66,33 @@ class ExchangeRepository {
         map: _createError,
       );
 
-  /// Body của `POST /api/me/exchanges`; màn hình dùng để biết nội dung có đổi hay không.
+  /// Body của `POST /api/me/exchanges`; màn hình dùng để biết nội dung có đổi hay không. Đổi tại cửa hàng gửi như
+  /// trước; đổi tại nhà thêm địa chỉ trong sổ địa chỉ và cách nhận tiền hoàn (EXCHANGES.md, đổi tại nhà).
   static Map<String, dynamic> body({
     required String orderId,
     required String requestKey,
     required String reason,
     required List<ReturnLineRequest> lines,
     required List<ReplacementChoice> replacements,
-  }) =>
-      {
-        'orderId': orderId,
-        'requestKey': requestKey,
-        'reason': reason.trim(),
-        'items': [for (final l in lines) l.toJson()],
-        'replacements': [for (final r in replacements) r.toJson()],
-      };
+    String method = ExchangeMethod.inStore,
+    String? pickupAddressId,
+    String? refundMethod,
+    ExchangeRefundBank? refundBank,
+  }) {
+    final atHome = method == ExchangeMethod.atHome;
+    final bank = atHome && refundMethod == ExchangeRefundMethod.bankTransfer ? refundBank : null;
+    return {
+      'orderId': orderId,
+      'requestKey': requestKey,
+      'reason': reason.trim(),
+      'items': [for (final l in lines) l.toJson()],
+      'replacements': [for (final r in replacements) r.toJson()],
+      if (atHome) 'method': ExchangeMethod.atHome,
+      if (atHome) 'pickupAddressId': pickupAddressId,
+      if (atHome) 'refundMethod': refundMethod ?? ExchangeRefundMethod.cashOnDelivery,
+      if (bank != null) 'refundBank': bank.toJson(),
+    };
+  }
 
   static ApiException _createError(ApiException e) {
     final d = e.detail ?? '';
@@ -93,6 +113,15 @@ class ExchangeRepository {
             'Có sản phẩm thay thế hiện không bán (chưa có giá hoặc ngừng bán). Vui lòng chọn lại.');
       }
       if (d.contains('completed order')) return e.withMessage(_notCompleted);
+      if (d.contains('registered customer')) {
+        return e.withMessage('Đổi tại nhà chỉ dành cho khách có tài khoản. Vui lòng mang hàng đến cửa hàng.');
+      }
+      if (d.contains('Bank details') || d.contains('bank transfer')) {
+        return e.withMessage('Thông tin ngân hàng chưa hợp lệ: số tài khoản gồm 6 đến 30 chữ số.');
+      }
+      if (d.contains('address')) {
+        return e.withMessage('Địa chỉ lấy hàng không hợp lệ. Vui lòng chọn lại trong sổ địa chỉ.');
+      }
     }
     if (e.statusCode == 409) {
       return e.withMessage(
