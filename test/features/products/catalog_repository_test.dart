@@ -191,6 +191,27 @@ void main() {
       expect(CartUnavailableReason.label('NOT_SELLABLE'), 'Sản phẩm ngừng bán');
     });
 
+    test('tồn kho từng dòng: đọc trạng thái và ghi chú; thiếu hàng thì chặn đặt hàng, server cũ không có trường thì vẫn đặt được', () async {
+      use((o) => jsonBody(200, cartJson([
+            {...lineJson('a'), 'stockStatus': 'ENOUGH', 'stockNote': null},
+            {...lineJson('b'), 'stockStatus': 'OUT_OF_STOCK', 'stockNote': 'Cửa hàng đã hết hàng.'},
+          ], subtotal: 460000)));
+
+      final c = await cart.get();
+
+      expect(c.lines[0].isShortOfStock, isFalse);
+      expect(c.lines[1].isShortOfStock, isTrue);
+      expect(c.lines[1].stockNote, 'Cửa hàng đã hết hàng.');
+      expect(c.hasStockShortage, isTrue);
+      expect(c.hasUnavailable, isFalse);
+      expect(c.canCheckout, isFalse);
+
+      use((o) => jsonBody(200, cartJson([lineJson('a')])));
+      final old = await cart.get();
+      expect(old.lines.single.stockStatus, isNull);
+      expect(old.canCheckout, isTrue);
+    });
+
     test('thêm: POST items với đúng tên trường', () async {
       use((o) => jsonBody(200, cartJson([lineJson('a')])));
       await cart.add(storeProductId: 'p1', packagingId: 'bao', quantity: 3);

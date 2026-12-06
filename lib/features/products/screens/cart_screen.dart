@@ -138,30 +138,14 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   padding: const EdgeInsets.all(16),
                   children: [
                     if (cart.hasUnavailable)
-                      Container(
-                        key: const Key('cart_unavailable_banner'),
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: AppColors.statusWarningSurface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                              color: AppColors.statusWarning.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.warning_amber_rounded,
-                                color: AppColors.statusWarning),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Có sản phẩm không thể đặt mua. Hãy xoá các sản phẩm này để tiếp tục.',
-                                style: AppTextStyles.bodySmall
-                                    .copyWith(color: AppColors.statusWarning),
-                              ),
-                            ),
-                          ],
-                        ),
+                      const _CartWarning(
+                        key: Key('cart_unavailable_banner'),
+                        text: 'Có sản phẩm không thể đặt mua. Hãy xoá các sản phẩm này để tiếp tục.',
+                      ),
+                    if (cart.hasStockShortage)
+                      const _CartWarning(
+                        key: Key('cart_stock_banner'),
+                        text: 'Cửa hàng không đủ hàng cho một số sản phẩm. Hãy giảm số lượng hoặc xoá để tiếp tục.',
                       ),
                     for (final line in cart.lines) ...[
                       _CartLineTile(
@@ -313,6 +297,14 @@ class _CartLineTile extends StatelessWidget {
                             fontWeight: FontWeight.w600)),
                   ),
                 ],
+                if (line.isShortOfStock) ...[
+                  const SizedBox(height: 6),
+                  Text(line.stockNote ?? 'Cửa hàng không đủ hàng.',
+                      key: Key('cart_stock_${line.id}'),
+                      style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.statusWarning,
+                          fontWeight: FontWeight.w600)),
+                ],
                 const SizedBox(height: 10),
                 LayoutBuilder(builder: (context, c) {
                   final stepper = Row(
@@ -447,6 +439,35 @@ class _CheckoutBar extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Dải cảnh báo trên đầu giỏ hàng.
+class _CartWarning extends StatelessWidget {
+  const _CartWarning({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.statusWarningSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.statusWarning.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: AppColors.statusWarning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text, style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusWarning)),
+          ),
+        ],
       ),
     );
   }

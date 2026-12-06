@@ -515,6 +515,25 @@ void main() {
       expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNotNull);
     });
 
+    testWidgets('dòng cửa hàng không đủ hàng: ghi chú của server, cảnh báo, chặn Đặt hàng; xoá đi thì mở lại', (tester) async {
+      await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([
+            line('a', stockStatus: 'ENOUGH'),
+            line('b', packagingId: 'k', stockStatus: 'NOT_ENOUGH', stockNote: 'Cửa hàng chỉ còn đủ 2 Bao 25 kg.'),
+          ]));
+
+      expect(find.byKey(const Key('cart_stock_banner')), findsOneWidget);
+      expect(find.byKey(const Key('cart_unavailable_banner')), findsNothing);
+      expect(find.byKey(const Key('cart_stock_a')), findsNothing);
+      expect(find.text('Cửa hàng chỉ còn đủ 2 Bao 25 kg.'), findsOneWidget);
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNull);
+
+      await tester.tap(find.byKey(const Key('cart_remove_b')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('cart_stock_banner')), findsNothing);
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNotNull);
+    });
+
     testWidgets('dòng đã bị xoá ở máy khác (404): báo lỗi và đồng bộ lại', (tester) async {
       final h = await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([
             line('a'),
