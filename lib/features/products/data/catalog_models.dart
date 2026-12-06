@@ -198,6 +198,8 @@ class CartLine {
     this.unitPrice,
     this.lineTotal,
     this.unavailableReason,
+    this.stockStatus,
+    this.stockNote,
   });
 
   final String id;
@@ -213,6 +215,15 @@ class CartLine {
   final bool isAvailable;
   final String? unavailableReason;
 
+  /// ENOUGH, NOT_ENOUGH hoặc OUT_OF_STOCK (null khi dòng không đặt được hoặc server cũ). Không giữ hàng.
+  final String? stockStatus;
+
+  /// Câu server viết sẵn cho dòng thiếu hàng, ví dụ "Cửa hàng chỉ còn đủ 2 Hộp 6 chai."
+  final String? stockNote;
+
+  /// Dòng còn bán nhưng cửa hàng không đủ hàng: server sẽ từ chối đặt đơn.
+  bool get isShortOfStock => isAvailable && stockStatus != null && stockStatus != 'ENOUGH';
+
   factory CartLine.fromJson(Map<String, dynamic> json) => CartLine(
         id: json['id'] as String,
         storeProductId: json['storeProductId'] as String,
@@ -226,6 +237,8 @@ class CartLine {
         lineTotal: asDouble(json['lineTotalAmount']),
         isAvailable: json['isAvailable'] as bool? ?? false,
         unavailableReason: json['unavailableReason'] as String?,
+        stockStatus: json['stockStatus'] as String?,
+        stockNote: json['stockNote'] as String?,
       );
 }
 
@@ -245,7 +258,10 @@ class Cart {
   /// Còn dòng không đặt được thì phải xoá trước khi đặt hàng.
   bool get hasUnavailable => lines.any((l) => !l.isAvailable);
 
-  bool get canCheckout => lines.isNotEmpty && !hasUnavailable;
+  /// Còn dòng cửa hàng không đủ hàng thì phải giảm số lượng hoặc xoá trước khi đặt hàng.
+  bool get hasStockShortage => lines.any((l) => l.isShortOfStock);
+
+  bool get canCheckout => lines.isNotEmpty && !hasUnavailable && !hasStockShortage;
 
   factory Cart.fromJson(Map<String, dynamic> json) => Cart(
         id: json['id'] as String?,

@@ -77,7 +77,9 @@ CartLine line(String id,
         int quantity = 1,
         double? unitPrice = 780000,
         bool available = true,
-        String? reason}) =>
+        String? reason,
+        String? stockStatus,
+        String? stockNote}) =>
     CartLine(
       id: id,
       storeProductId: productId,
@@ -90,6 +92,8 @@ CartLine line(String id,
       lineTotal: available && unitPrice != null ? unitPrice * quantity : null,
       isAvailable: available,
       unavailableReason: reason,
+      stockStatus: stockStatus,
+      stockNote: stockNote,
     );
 
 Cart cartOf(List<CartLine> lines) => Cart(
@@ -258,7 +262,9 @@ class FakeCartRepository extends CartRepository {
                 quantity: quantity,
                 unitPrice: old.unitPrice,
                 available: old.isAvailable,
-                reason: old.unavailableReason)
+                reason: old.unavailableReason,
+                stockStatus: old.stockStatus,
+                stockNote: old.stockNote)
             : l,
     ]);
   }

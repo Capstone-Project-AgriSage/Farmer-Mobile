@@ -323,14 +323,15 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                       child: Column(
                         children: [
                           for (final l in cart.lines) _CartLineSummary(l),
-                          if (cart.hasUnavailable)
+                          if (cart.hasUnavailable || cart.hasStockShortage)
                             Padding(
                               padding: const EdgeInsets.only(top: 8),
                               child: Row(
                                 children: [
-                                  const Expanded(
-                                    child: AuthBanner(
-                                        'Có sản phẩm không còn đặt được. Hãy xoá trong giỏ hàng.'),
+                                  Expanded(
+                                    child: AuthBanner(cart.hasUnavailable
+                                        ? 'Có sản phẩm không còn đặt được. Hãy xoá trong giỏ hàng.'
+                                        : 'Cửa hàng không đủ hàng cho một số sản phẩm. Hãy giảm số lượng trong giỏ hàng.'),
                                   ),
                                   TextButton(
                                     onPressed: () => context.pop(),
