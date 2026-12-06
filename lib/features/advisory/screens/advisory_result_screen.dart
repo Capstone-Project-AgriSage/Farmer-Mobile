@@ -10,6 +10,7 @@ import '../../../router/app_router.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../ai_doctor/data/diagnosis_models.dart' show Treatment, treatmentTypeLabel;
 import '../../orders/widgets/order_widgets.dart' show SectionCard, StatusChip;
+import '../../products/data/cart_plan.dart' show CartPlanPartlyAdded;
 import '../../products/providers/catalog_providers.dart';
 import '../../products/widgets/product_widgets.dart' show CartIconButton;
 import '../data/advisory_models.dart';
@@ -105,23 +106,27 @@ class _AdvisoryResultScreenState extends ConsumerState<AdvisoryResultScreen> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _addingId = p.storeProductId);
     try {
-      for (final line in plan.lines) {
-        await ref.read(cartProvider.notifier).add(
-              storeProductId: p.storeProductId,
-              packagingId: line.packagingId,
-              quantity: line.quantity,
-            );
-      }
+      await ref.read(cartProvider.notifier).addPlan(
+            storeProductId: p.storeProductId,
+            lines: [for (final line in plan.lines) (packagingId: line.packagingId, quantity: line.quantity)],
+          );
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text('Đã thêm ${p.name} vào giỏ hàng.'),
           action: SnackBarAction(label: 'Xem giỏ', onPressed: () => context.push(AppRoutes.cart)),
         ));
+    } on CartPlanPartlyAdded catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Chỉ thêm được một phần ${p.name}: ${e.cause.message} Bác xem lại giỏ hàng.'),
+          action: SnackBarAction(label: 'Xem giỏ', onPressed: () => context.push(AppRoutes.cart)),
+        ));
     } on ApiException catch (e) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(e.message)));
+        ..showSnackBar(SnackBar(content: Text('Chưa thêm ${p.name} vào giỏ hàng: ${e.message}')));
     } finally {
       if (mounted) setState(() => _addingId = null);
     }

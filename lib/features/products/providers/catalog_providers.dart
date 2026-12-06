@@ -4,6 +4,7 @@ import '../../../core/auth/session_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../data/catalog_models.dart';
 import '../data/catalog_repository.dart';
+import '../data/cart_plan.dart';
 
 /// Danh mục gốc (lọc theo danh mục cha đã gồm danh mục con).
 final categoriesProvider = FutureProvider<List<CategoryNode>>(
@@ -194,6 +195,48 @@ class CartNotifier extends AsyncNotifier<Cart> {
           storeProductId: storeProductId,
           packagingId: packagingId,
           quantity: quantity));
+
+  /// Thêm cả phác đồ tư vấn: hoặc mọi dòng vào giỏ, hoặc không dòng nào. Một dòng bị từ chối thì các dòng đã thêm
+  /// được trả về số lượng cũ rồi ném lại lỗi của dòng đó; không trả lại được thì ném [CartPlanPartlyAdded].
+  Future<void> addPlan({
+    required String storeProductId,
+    required List<CartPlanLine> lines,
+  }) async {
+    final before = await _repo.get();
+    var current = before;
+    final added = <String>[];
+    for (final l in lines) {
+      try {
+        current = await _repo.add(
+            storeProductId: storeProductId,
+            packagingId: l.packagingId,
+            quantity: l.quantity);
+        added.add(l.packagingId);
+      } on ApiException catch (refused) {
+        var undone = true;
+        for (final step in cartUndoSteps(before, current, storeProductId, added)) {
+          try {
+            final quantity = step.quantity;
+            current = quantity == null
+                ? await _repo.remove(step.itemId)
+                : await _repo.setQuantity(step.itemId, quantity);
+          } on ApiException {
+            undone = false;
+            break;
+          }
+        }
+        try {
+          current = await _repo.get();
+        } on ApiException {
+          // Giữ giỏ của lần gọi cuối cùng.
+        }
+        state = AsyncData(current);
+        if (!undone) throw CartPlanPartlyAdded(refused);
+        rethrow;
+      }
+    }
+    state = AsyncData(current);
+  }
 
   Future<void> setQuantity(String itemId, int quantity) =>
       _apply(() => _repo.setQuantity(itemId, quantity));

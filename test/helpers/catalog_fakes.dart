@@ -186,6 +186,12 @@ class FakeCartRepository extends CartRepository {
   final List<String> calls = [];
   Object? getError;
   Object? writeError;
+
+  /// Lỗi khi thêm đúng quy cách này (các thao tác khác vẫn chạy).
+  Map<String, Object> addErrors = {};
+
+  /// Lỗi khi đặt lại số lượng / xoá dòng (để thử trả giỏ về như cũ thất bại).
+  Object? undoError;
   Future<void>? gate;
   int _seq = 0;
 
@@ -210,6 +216,7 @@ class FakeCartRepository extends CartRepository {
     calls.add('add:$storeProductId:$packagingId:$quantity');
     await gate;
     if (writeError != null) throw writeError!;
+    if (addErrors[packagingId] != null) throw addErrors[packagingId]!;
     final lines = [...cart.lines];
     final i = lines.indexWhere((l) =>
         l.storeProductId == storeProductId &&
@@ -250,6 +257,7 @@ class FakeCartRepository extends CartRepository {
     calls.add('set:$itemId:$quantity');
     await gate;
     if (writeError != null) throw writeError!;
+    if (undoError != null) throw undoError!;
     final old = _find(itemId);
     return cart = _recompute([
       for (final l in cart.lines)
@@ -274,6 +282,7 @@ class FakeCartRepository extends CartRepository {
     calls.add('remove:$itemId');
     await gate;
     if (writeError != null) throw writeError!;
+    if (undoError != null) throw undoError!;
     _find(itemId);
     return cart = _recompute(cart.lines.where((l) => l.id != itemId).toList());
   }

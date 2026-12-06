@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:farmer_mobile/core/auth/session_provider.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/features/products/data/catalog_models.dart';
+import 'package:farmer_mobile/features/products/data/cart_plan.dart';
 import 'package:farmer_mobile/features/products/data/catalog_repository.dart';
 import 'package:farmer_mobile/features/products/providers/catalog_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -225,6 +226,83 @@ void main() {
 
       expect(c.read(cartProvider).value!.lines, hasLength(1));
       expect(cart.calls.where((x) => x == 'get'), hasLength(1));
+    });
+
+    group('thêm cả phác đồ', () {
+      const refused = ApiException(
+          kind: ApiErrorKind.validation, statusCode: 422, message: 'Sản phẩm hoặc quy cách này hiện không thể đặt mua.');
+      List<(String, int)> held() =>
+          [for (final l in c.read(cartProvider).value!.lines) (l.productPackagingId, l.quantity)];
+
+      test('mọi dòng được nhận thì vào giỏ hết', () async {
+        signIn();
+        await c.read(cartProvider.future);
+        await c.read(cartProvider.notifier).addPlan(
+            storeProductId: 'p1', lines: [(packagingId: 'bao', quantity: 2), (packagingId: 'kg', quantity: 5)]);
+        expect(held(), [('bao', 2), ('kg', 5)]);
+      });
+
+      test('một dòng bị từ chối: dòng đã có trả về số lượng cũ, dòng mới bị xoá, rồi báo lỗi của dòng đó', () async {
+        signIn();
+        cart.cart = cartOf([line('a', packagingId: 'bao', quantity: 1), line('khac', productId: 'p9', packagingId: 'chai', quantity: 4)]);
+        cart.prices['p1|thung'] = 500000;
+        await c.read(cartProvider.future);
+        cart.addErrors['can'] = refused;
+
+        await expectLater(
+            c.read(cartProvider.notifier).addPlan(storeProductId: 'p1', lines: [
+              (packagingId: 'bao', quantity: 2),
+              (packagingId: 'thung', quantity: 1),
+              (packagingId: 'can', quantity: 1),
+            ]),
+            throwsA(same(refused)));
+
+        expect(held(), [('bao', 1), ('chai', 4)]);
+        expect(cart.calls.where((x) => x.startsWith('set:') || x.startsWith('remove:')), ['set:a:1', 'remove:l1']);
+      });
+
+      test('dòng đầu đã bị từ chối thì giỏ không đổi gì', () async {
+        signIn();
+        cart.cart = cartOf([line('a', packagingId: 'bao', quantity: 1)]);
+        await c.read(cartProvider.future);
+        cart.addErrors['bao'] = refused;
+
+        await expectLater(
+            c.read(cartProvider.notifier).addPlan(
+                storeProductId: 'p1', lines: [(packagingId: 'bao', quantity: 2), (packagingId: 'kg', quantity: 1)]),
+            throwsA(same(refused)));
+
+        expect(held(), [('bao', 1)]);
+        expect(cart.calls.where((x) => x.startsWith('add:kg') || x.startsWith('set:') || x.startsWith('remove:')), isEmpty);
+      });
+
+      test('không trả lại được thì báo phác đồ chỉ vào giỏ một phần và hiện giỏ thật', () async {
+        signIn();
+        await c.read(cartProvider.future);
+        cart.addErrors['kg'] = refused;
+        cart.undoError = _net;
+
+        await expectLater(
+            c.read(cartProvider.notifier).addPlan(
+                storeProductId: 'p1', lines: [(packagingId: 'bao', quantity: 2), (packagingId: 'kg', quantity: 1)]),
+            throwsA(isA<CartPlanPartlyAdded>().having((e) => e.cause, 'cause', same(refused))));
+
+        expect(held(), [('bao', 2)]);
+      });
+    });
+
+    test('cartUndoSteps chỉ đụng các quy cách của phác đồ và bỏ qua dòng đã đúng số lượng', () {
+      final before = cartOf([line('a', packagingId: 'bao', quantity: 1), line('b', packagingId: 'kg', quantity: 2)]);
+      final now = cartOf([
+        line('a', packagingId: 'bao', quantity: 3),
+        line('b', packagingId: 'kg', quantity: 2),
+        line('c', packagingId: 'thung', quantity: 1),
+        line('d', productId: 'p9', packagingId: 'thung', quantity: 1),
+      ]);
+      expect(cartUndoSteps(before, now, 'p1', ['bao', 'kg', 'thung', 'bao']), [
+        (itemId: 'a', quantity: 1),
+        (itemId: 'c', quantity: null),
+      ]);
     });
 
     test('xoá cả giỏ → rỗng', () async {
