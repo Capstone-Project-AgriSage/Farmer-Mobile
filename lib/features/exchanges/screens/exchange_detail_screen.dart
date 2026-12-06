@@ -381,6 +381,9 @@ class _ReturnedRow extends StatelessWidget {
             style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
         if (item.inspected) ...[
           const SizedBox(height: 4),
+          if (item.refused)
+            Text('Không được nhận đổi — không giảm nợ/hoàn tiền.',
+                style: AppTextStyles.caption.copyWith(color: AppColors.statusError)),
           Text('Kết quả kiểm tra: ${conditionLabel(item.condition)}',
               key: Key('exchange_condition_${item.id}'),
               style: AppTextStyles.caption

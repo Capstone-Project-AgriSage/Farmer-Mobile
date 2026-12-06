@@ -85,6 +85,7 @@ abstract class ReturnReason {
 String conditionLabel(String c) => switch (c) {
       'PENDING_INSPECTION' => 'Chờ kiểm tra',
       'RESELLABLE' => 'Còn bán được',
+      'STORE_FAULT' => 'Lỗi cửa hàng — được nhận trả/đổi',
       'DAMAGED' => 'Hư hỏng',
       'EXPIRED' => 'Hết hạn',
       'UNUSABLE' => 'Không dùng được',
@@ -349,6 +350,7 @@ class ReturnItem {
     required this.value,
     required this.reasonCode,
     required this.condition,
+    this.inventoryDisposition,
     this.inspectionNote,
   });
 
@@ -360,9 +362,11 @@ class ReturnItem {
   final double value;
   final String reasonCode;
   final String condition;
+  final String? inventoryDisposition;
   final String? inspectionNote;
 
   bool get inspected => condition != 'PENDING_INSPECTION';
+  bool get refused => inspected && inventoryDisposition == 'NONE';
 
   factory ReturnItem.fromJson(Map<String, dynamic> json) => ReturnItem(
         id: json['id'] as String,
@@ -373,6 +377,7 @@ class ReturnItem {
         value: asDoubleOr0(json['returnValue']),
         reasonCode: json['reasonCode'] as String? ?? '',
         condition: json['conditionStatus'] as String? ?? 'PENDING_INSPECTION',
+        inventoryDisposition: json['inventoryDisposition'] as String?,
         inspectionNote: json['inspectionNote'] as String?,
       );
 }

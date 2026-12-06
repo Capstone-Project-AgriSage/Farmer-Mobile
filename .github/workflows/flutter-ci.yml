@@ -14,7 +14,7 @@ jobs:
         with:
           channel: stable
           # Cùng phiên bản với máy dev (pubspec.lock được tạo bằng bản này).
-          flutter-version: 3.47.4
+          flutter-version: 3.47.9
           cache: true
       - run: flutter pub get
       - run: flutter analyze
