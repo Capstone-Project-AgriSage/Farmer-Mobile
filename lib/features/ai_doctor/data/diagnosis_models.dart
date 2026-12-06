@@ -62,6 +62,24 @@ abstract class DiagnosisCertainty {
   static const verified = 'VERIFIED';
 }
 
+/// Gợi ý đi kèm kết quả AI chưa chắc (`result.hint`, AI_DIAGNOSIS.md D20).
+abstract class DiagnosisHint {
+  /// AI chưa chắc nhưng có nghiêng về một bệnh: nên chụp lại hoặc hỏi cửa hàng.
+  static const retakeOrAskStore = 'RETAKE_PHOTO_OR_ASK_STORE';
+
+  /// AI gần như không nhận ra ảnh (đồ vật, ảnh mờ...): không nêu tên bệnh.
+  static const notRecognized = 'PHOTO_NOT_RECOGNIZED';
+}
+
+/// Câu ngắn cho kết quả AI chưa chắc, dùng chung cho lịch sử và trang chủ.
+/// [main] / [alternative]: tên hiển thị của bệnh AI nghiêng về và bệnh thứ hai (nếu có).
+String uncertainLine({required bool notRecognized, required String main, String? alternative}) =>
+    notRecognized
+        ? 'AI chưa nhận ra ảnh này'
+        : alternative == null
+            ? 'Có thể là $main'
+            : 'Có thể là $main hoặc $alternative';
+
 /// Tên tiếng Việt của 5 lớp bệnh backend dùng (`diseases.code`). Tên backend là
 /// tiếng Anh nên ưu tiên tên này khi biết mã.
 String diseaseDisplayName(String code, String backendName) =>
@@ -195,6 +213,8 @@ class DiagnosisResult {
     this.reviewerComment,
     this.certainty = DiagnosisCertainty.verified,
     this.hint,
+    this.alternativeCode,
+    this.alternativeName,
   });
 
   final Disease disease;
@@ -203,17 +223,30 @@ class DiagnosisResult {
   final List<RecommendedProduct> products;
   final String certainty;
 
-  /// `RETAKE_PHOTO_OR_ASK_STORE` khi AI chưa chắc.
+  /// `RETAKE_PHOTO_OR_ASK_STORE` hoặc `PHOTO_NOT_RECOGNIZED` khi AI chưa chắc.
   final String? hint;
+
+  /// Bệnh thứ hai AI phân vân cùng (chỉ khi chưa chắc): hiện "A hoặc B".
+  final String? alternativeCode;
+  final String? alternativeName;
 
   bool get isUncertain => certainty == DiagnosisCertainty.uncertain;
   bool get isFromAi => certainty != DiagnosisCertainty.verified;
+
+  /// AI gần như không nhận ra ảnh: không nêu tên bệnh, chỉ mời chụp lại.
+  bool get notRecognized => isUncertain && hint == DiagnosisHint.notRecognized;
+
+  String? get alternativeDisplay => alternativeCode == null
+      ? null
+      : diseaseDisplayName(alternativeCode!, alternativeName ?? '');
 
   factory DiagnosisResult.fromJson(Map<String, dynamic> json) => DiagnosisResult(
         disease: Disease.fromJson(json['disease'] as Map<String, dynamic>),
         reviewerComment: json['reviewerComment'] as String?,
         certainty: json['certainty'] as String? ?? DiagnosisCertainty.verified,
         hint: json['hint'] as String?,
+        alternativeCode: (json['alternative'] as Map<String, dynamic>?)?['code'] as String?,
+        alternativeName: (json['alternative'] as Map<String, dynamic>?)?['name'] as String?,
         treatments: [
           for (final t in (json['treatments'] as List? ?? const []))
             Treatment.fromJson(t as Map<String, dynamic>),
@@ -252,6 +285,9 @@ class DiagnosisSummary {
     this.certainty,
     this.cropType = Crops.rice,
     String? cropName,
+    this.hint,
+    this.alternativeCode,
+    this.alternativeName,
   }) : cropName = cropName ?? '';
 
   final String id;
@@ -274,9 +310,25 @@ class DiagnosisSummary {
 
   bool get isUncertain => certainty == DiagnosisCertainty.uncertain;
 
+  /// Như `DiagnosisResult.hint` / `alternative` (D20).
+  final String? hint;
+  final String? alternativeCode;
+  final String? alternativeName;
+
+  bool get notRecognized => isUncertain && hint == DiagnosisHint.notRecognized;
+
   String? get diseaseDisplay => diseaseCode == null
       ? diseaseName
       : diseaseDisplayName(diseaseCode!, diseaseName ?? '');
+
+  String? get alternativeDisplay => alternativeCode == null
+      ? alternativeName
+      : diseaseDisplayName(alternativeCode!, alternativeName ?? '');
+
+  /// Câu cho ca AI chưa chắc ("Có thể là A hoặc B", "AI chưa nhận ra ảnh này"); null khi không phải ca chưa chắc.
+  String? get uncertainDisplay => isUncertain && diseaseDisplay != null
+      ? uncertainLine(notRecognized: notRecognized, main: diseaseDisplay!, alternative: alternativeDisplay)
+      : null;
 
   factory DiagnosisSummary.fromJson(Map<String, dynamic> json) => DiagnosisSummary(
         id: json['id'] as String,
@@ -289,6 +341,9 @@ class DiagnosisSummary {
         certainty: json['certainty'] as String?,
         cropType: json['cropType'] as String? ?? Crops.rice,
         cropName: json['cropName'] as String?,
+        hint: json['hint'] as String?,
+        alternativeCode: json['alternativeDiseaseCode'] as String?,
+        alternativeName: json['alternativeDiseaseName'] as String?,
       );
 }
 
