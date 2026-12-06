@@ -282,6 +282,35 @@ void main() {
       expect(find.textContaining('Đã thêm'), findsNothing);
     });
 
+    testWidgets('phác đồ nhiều quy cách: một dòng bị từ chối thì giỏ trở lại như cũ và nói chưa thêm', (tester) async {
+      final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
+        h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+        h.advisory.answer = (q) => recommendationJson(
+              areaSqm: q.areaSqm,
+              growthStage: q.growthStage,
+              protection: [
+                advisoryProductJson('sp1', 'Tilt Super 300EC', plan: {
+                  'baseQuantity': 7,
+                  'totalAmount': 595000,
+                  'lines': [
+                    {'productPackagingId': 'pk1', 'packagingName': 'Chai 100 ml', 'quantity': 2, 'unitPrice': 85000, 'lineAmount': 170000},
+                    {'productPackagingId': 'pk2', 'packagingName': 'Chai 500 ml', 'quantity': 1, 'unitPrice': 425000, 'lineAmount': 425000},
+                  ],
+                }),
+              ],
+            );
+        h.cart.addErrors['pk2'] = const ApiException(
+            kind: ApiErrorKind.validation, statusCode: 422, message: 'Sản phẩm hoặc quy cách này hiện không thể đặt mua.');
+      });
+      await tester.ensureVisible(find.byKey(const Key('advisory_add_sp1')));
+      await tester.tap(find.byKey(const Key('advisory_add_sp1')));
+      await tester.pumpAndSettle();
+      expect(h.cart.calls.where((c) => c.startsWith('add:')), ['add:sp1:pk1:2', 'add:sp1:pk2:1']);
+      expect(h.cart.cart.isEmpty, isTrue, reason: 'dòng Chai 100 ml đã thêm được bị xoá lại');
+      expect(find.textContaining('Chưa thêm Tilt Super 300EC vào giỏ hàng: Sản phẩm hoặc quy cách này'), findsOneWidget);
+      expect(find.textContaining('Đã thêm'), findsNothing);
+    });
+
     testWidgets('hết hàng: nút bị khoá, không thể thêm vào giỏ', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
         h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
