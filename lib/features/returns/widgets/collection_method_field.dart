@@ -59,6 +59,7 @@ class CollectionMethodField extends ConsumerWidget {
     required this.onAddress,
     this.text = const CollectionFieldText(),
     this.keyPrefix = 'ret',
+    this.pickupOnly = false,
   });
 
   /// [ReturnCollection.staffPickup] hoặc [ReturnCollection.storeDropOff].
@@ -69,6 +70,7 @@ class CollectionMethodField extends ConsumerWidget {
   final ValueChanged<String?> onAddress;
   final CollectionFieldText text;
   final String keyPrefix;
+  final bool pickupOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -102,7 +104,7 @@ class CollectionMethodField extends ConsumerWidget {
                     title: Text(text.pickup),
                     subtitle: Text(text.pickupHint),
                   ),
-                  RadioListTile<String>(
+                  if (!pickupOnly) RadioListTile<String>(
                     key: Key('${keyPrefix}_method_drop_off'),
                     contentPadding: EdgeInsets.zero,
                     enabled: enabled,

@@ -74,21 +74,18 @@ void main() {
       expect(h.returns.lastCreate!.pickupAddressId, 'farm');
     });
 
-    testWidgets('tự mang đến: không gửi địa chỉ, ẩn ô chọn địa chỉ', (tester) async {
+    testWidgets('khách chỉ được yêu cầu nhân viên đến lấy', (tester) async {
       final h = await open(tester, '/orders/o1/return');
       await pickOne(tester);
-      await tester.ensureVisible(find.byKey(const Key('ret_method_drop_off')));
-      await tester.tap(find.byKey(const Key('ret_method_drop_off')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('ret_pickup_address')), findsNothing);
+      expect(find.byKey(const Key('ret_method_drop_off')), findsNothing);
       await submit(tester);
 
       final c = h.returns.lastCreate!;
-      expect(c.collectionMethod, 'STORE_DROP_OFF');
-      expect(c.pickupAddressId, isNull);
+      expect(c.collectionMethod, 'STAFF_PICKUP');
+      expect(c.pickupAddressId, isNotNull);
     });
 
-    testWidgets('chưa có địa chỉ: nhắc thêm địa chỉ, không gửi; chọn tự mang đến thì gửi được', (tester) async {
+    testWidgets('chưa có địa chỉ: nhắc thêm địa chỉ, không có đường bỏ qua bằng tự mang đến', (tester) async {
       final h = await open(tester, '/orders/o1/return', setup: (h) => h.profile.addresses = []);
       await pickOne(tester);
       await tester.ensureVisible(find.byKey(const Key('ret_no_address')));
@@ -97,11 +94,8 @@ void main() {
       expect(h.returns.lastCreate, isNull);
       expect(find.textContaining('thêm địa chỉ để cửa hàng đến lấy hàng'), findsWidgets);
 
-      await tester.ensureVisible(find.byKey(const Key('ret_method_drop_off')));
-      await tester.tap(find.byKey(const Key('ret_method_drop_off')));
-      await tester.pumpAndSettle();
-      await submit(tester);
-      expect(h.returns.lastCreate!.collectionMethod, 'STORE_DROP_OFF');
+      expect(find.byKey(const Key('ret_method_drop_off')), findsNothing);
+      expect(h.returns.lastCreate, isNull);
     });
   });
 
@@ -183,12 +177,12 @@ void main() {
       expect(body['pickupAddressId'], 'home');
     });
 
-    test('tự mang đến: không gửi địa chỉ', () async {
+    test('mặc định yêu cầu cửa hàng đến lấy và gửi địa chỉ', () async {
       use((o) => jsonBody(201, returnJson('r1')));
       await repo.create(orderId: 'o1', lines: const [line], pickupAddressId: 'home');
       final body = adapter.requests.single.data as Map;
-      expect(body['collectionMethod'], 'STORE_DROP_OFF');
-      expect(body.containsKey('pickupAddressId'), isFalse);
+      expect(body['collectionMethod'], 'STAFF_PICKUP');
+      expect(body['pickupAddressId'], 'home');
     });
 
     test('địa chỉ không còn trong sổ (422) → nhắc chọn lại', () async {

@@ -204,6 +204,7 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
               const SizedBox(height: 4),
               CollectionMethodField(
                 method: _method,
+                pickupOnly: true,
                 selectedId: _pickupAddressId,
                 enabled: !_submitting,
                 onMethod: (m) => setState(() {

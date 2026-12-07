@@ -33,7 +33,7 @@ class ReturnRepository {
     String? note,
     // FLOW_4 §6: cửa hàng cử nhân viên đến lấy tại [pickupAddressId] (một địa chỉ trong sổ địa chỉ của bác),
     // hoặc bác tự mang đến (STORE_DROP_OFF, không có địa chỉ).
-    String collectionMethod = ReturnCollection.storeDropOff,
+    String collectionMethod = ReturnCollection.staffPickup,
     String? pickupAddressId,
   }) =>
       apiCall(
