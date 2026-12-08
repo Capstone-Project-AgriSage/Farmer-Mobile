@@ -201,38 +201,48 @@ class CartNotifier extends AsyncNotifier<Cart> {
   Future<void> addPlan({
     required String storeProductId,
     required List<CartPlanLine> lines,
-  }) async {
+  }) =>
+      addPlans([(storeProductId: storeProductId, lines: lines)]);
+
+  /// Thêm phác đồ của nhiều sản phẩm (bộ đề xuất) theo cùng luật "tất cả hoặc không" của [addPlan]: một dòng bị từ
+  /// chối thì mọi dòng đã thêm của mọi sản phẩm trong bộ được trả về như cũ.
+  Future<void> addPlans(List<CartPlanItem> items) async {
     final before = await _repo.get();
     var current = before;
-    final added = <String>[];
-    for (final l in lines) {
-      try {
-        current = await _repo.add(
-            storeProductId: storeProductId,
-            packagingId: l.packagingId,
-            quantity: l.quantity);
-        added.add(l.packagingId);
-      } on ApiException catch (refused) {
-        var undone = true;
-        for (final step in cartUndoSteps(before, current, storeProductId, added)) {
-          try {
-            final quantity = step.quantity;
-            current = quantity == null
-                ? await _repo.remove(step.itemId)
-                : await _repo.setQuantity(step.itemId, quantity);
-          } on ApiException {
-            undone = false;
-            break;
-          }
-        }
+    final added = <String, List<String>>{};
+    for (final item in items) {
+      for (final l in item.lines) {
         try {
-          current = await _repo.get();
-        } on ApiException {
-          // Giữ giỏ của lần gọi cuối cùng.
+          current = await _repo.add(
+              storeProductId: item.storeProductId,
+              packagingId: l.packagingId,
+              quantity: l.quantity);
+          (added[item.storeProductId] ??= []).add(l.packagingId);
+        } on ApiException catch (refused) {
+          var undone = true;
+          undo:
+          for (final entry in added.entries) {
+            for (final step in cartUndoSteps(before, current, entry.key, entry.value)) {
+              try {
+                final quantity = step.quantity;
+                current = quantity == null
+                    ? await _repo.remove(step.itemId)
+                    : await _repo.setQuantity(step.itemId, quantity);
+              } on ApiException {
+                undone = false;
+                break undo;
+              }
+            }
+          }
+          try {
+            current = await _repo.get();
+          } on ApiException {
+            // Giữ giỏ của lần gọi cuối cùng.
+          }
+          state = AsyncData(current);
+          if (!undone) throw CartPlanPartlyAdded(refused);
+          rethrow;
         }
-        state = AsyncData(current);
-        if (!undone) throw CartPlanPartlyAdded(refused);
-        rethrow;
       }
     }
     state = AsyncData(current);
