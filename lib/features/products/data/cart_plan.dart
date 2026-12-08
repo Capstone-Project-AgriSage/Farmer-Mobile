@@ -7,6 +7,9 @@ import 'catalog_models.dart';
 /// Một dòng của phác đồ cần thêm.
 typedef CartPlanLine = ({String packagingId, int quantity});
 
+/// Phác đồ của một sản phẩm trong một bộ nhiều sản phẩm (bộ đề xuất của màn tư vấn).
+typedef CartPlanItem = ({String storeProductId, List<CartPlanLine> lines});
+
 /// Một bước trả giỏ về như cũ: [quantity] null là xoá dòng, có giá trị là đặt lại số lượng.
 typedef CartUndoStep = ({String itemId, int? quantity});
 

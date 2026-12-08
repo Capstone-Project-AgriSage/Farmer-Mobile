@@ -178,7 +178,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(h.advisory.recommendCalls.last.areaSqm, 3000);
       expect(find.byKey(const Key('advisory_plan_sp1')), findsOneWidget);
-      expect(find.textContaining('3 × Chai 100 ml'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('advisory_plan_sp1')), matching: find.textContaining('3 × Chai 100 ml')),
+          findsOneWidget);
       expect(find.textContaining('Ước tính 255.000đ'), findsOneWidget);
       expect(find.text('Thêm vào giỏ · 255.000đ'), findsOneWidget);
       expect(h.areaStore.data[AdvisoryAreaController.key], '3.0|cong');
@@ -309,6 +310,71 @@ void main() {
       expect(h.cart.cart.isEmpty, isTrue, reason: 'dòng Chai 100 ml đã thêm được bị xoá lại');
       expect(find.textContaining('Chưa thêm Tilt Super 300EC vào giỏ hàng: Sản phẩm hoặc quy cách này'), findsOneWidget);
       expect(find.textContaining('Đã thêm'), findsNothing);
+    });
+
+    group('Bộ đề xuất', () {
+      // Hai thuốc thay thế nhau (sp1 xếp đầu, sp2 sau) và một phân bón: bộ gồm sp1 + sp7, không lấy sp2.
+      Map<String, dynamic> Function(AdvisoryQuery) answerWithBundle({String firstStock = 'ENOUGH'}) =>
+          (q) => recommendationJson(
+                areaSqm: q.areaSqm,
+                growthStage: q.growthStage,
+                protection: [
+                  advisoryProductJson('sp1', 'Tilt Super 300EC', stock: firstStock, withPlan: q.areaSqm != null),
+                  advisoryProductJson('sp2', 'Anvil 5SC', withPlan: q.areaSqm != null,
+                      plan: planJson(packagingId: 'pk2', packaging: 'Chai 1 lít', quantity: 1, total: 135000, unitPrice: 135000)),
+                ],
+                nutrition: [
+                  advisoryProductJson('sp7', 'Đạm Phú Mỹ', group: 'NUTRITION', withPlan: q.areaSqm != null, preHarvestDays: null,
+                      plan: planJson(packagingId: 'pk7', packaging: 'Bao 50 kg', quantity: 2, total: 1200000, unitPrice: 600000)),
+                ],
+              );
+
+      testWidgets('chưa nhập diện tích: chỉ nhắc nhập diện tích, chưa có nút', (tester) async {
+        await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) => h.advisory.answer = answerWithBundle());
+        expect(find.byKey(const Key('advisory_bundle_hint')), findsOneWidget);
+        expect(find.byKey(const Key('advisory_add_bundle')), findsNothing);
+      });
+
+      testWidgets('có diện tích: một lần bấm thêm thuốc xếp đầu và phân bón, không thêm thuốc thay thế', (tester) async {
+        final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
+          h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+          h.advisory.answer = answerWithBundle();
+        });
+        expect(find.textContaining('Thêm bộ đề xuất vào giỏ'), findsOneWidget);
+        expect(find.textContaining('1.455.000'), findsWidgets, reason: '255.000 + 1.200.000');
+        await tester.ensureVisible(find.byKey(const Key('advisory_add_bundle')));
+        await tester.tap(find.byKey(const Key('advisory_add_bundle')));
+        await tester.pumpAndSettle();
+        expect(h.cart.calls.where((c) => c.startsWith('add:')), ['add:sp1:pk1:3', 'add:sp7:pk7:2']);
+        expect(find.textContaining('Đã thêm bộ đề xuất (2 sản phẩm) vào giỏ hàng'), findsOneWidget);
+      });
+
+      testWidgets('thuốc xếp đầu hết hàng: bộ lấy thuốc kế tiếp còn hàng', (tester) async {
+        final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
+          h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+          h.advisory.answer = answerWithBundle(firstStock: 'OUT_OF_STOCK');
+        });
+        await tester.ensureVisible(find.byKey(const Key('advisory_add_bundle')));
+        await tester.tap(find.byKey(const Key('advisory_add_bundle')));
+        await tester.pumpAndSettle();
+        expect(h.cart.calls.where((c) => c.startsWith('add:')), ['add:sp2:pk2:1', 'add:sp7:pk7:2']);
+      });
+
+      testWidgets('một dòng bị từ chối: mọi sản phẩm đã thêm của bộ được bỏ ra, giỏ như cũ', (tester) async {
+        final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
+          h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+          h.advisory.answer = answerWithBundle();
+          h.cart.addErrors['pk7'] = const ApiException(
+              kind: ApiErrorKind.validation, statusCode: 422, message: 'Sản phẩm hoặc quy cách này hiện không thể đặt mua.');
+        });
+        await tester.ensureVisible(find.byKey(const Key('advisory_add_bundle')));
+        await tester.tap(find.byKey(const Key('advisory_add_bundle')));
+        await tester.pumpAndSettle();
+        expect(h.cart.calls.where((c) => c.startsWith('add:')), ['add:sp1:pk1:3', 'add:sp7:pk7:2']);
+        expect(h.cart.cart.isEmpty, isTrue, reason: 'thuốc đã thêm được bị xoá lại');
+        expect(find.textContaining('Chưa thêm bộ đề xuất vào giỏ hàng'), findsOneWidget);
+        expect(find.textContaining('Đã thêm'), findsNothing);
+      });
     });
 
     testWidgets('hết hàng: nút bị khoá, không thể thêm vào giỏ', (tester) async {
