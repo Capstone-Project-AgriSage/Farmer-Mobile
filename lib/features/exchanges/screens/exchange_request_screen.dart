@@ -47,8 +47,9 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
   /// Lần gửi trước: cùng nội dung thì dùng lại khoá, để bấm gửi lại sau lỗi mạng không tạo yêu cầu thứ hai.
   ({String signature, String key})? _attempt;
 
-  /// Đổi tại nhà (EXCHANGES.md): [ReturnCollection.staffPickup] = cửa hàng đến lấy và giao hàng mới tại địa chỉ đã chọn.
-  String _collection = ReturnCollection.storeDropOff;
+  /// Đổi tại nhà một chuyến (EXCHANGES.md, 2026-12-07): ứng dụng chỉ còn cách này; muốn đổi tại cửa hàng thì bác mang
+  /// hàng đến, nhân viên tạo yêu cầu tại quầy.
+  String _collection = ReturnCollection.staffPickup;
   String? _pickupAddressId;
   String _refundMethod = ExchangeRefundMethod.cashOnDelivery;
   final _bankName = TextEditingController();
@@ -56,6 +57,22 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
   final _bankHolder = TextEditingController();
 
   bool get _atHome => _collection == ReturnCollection.staffPickup;
+
+  /// Cách đơn gốc đã thanh toán ([ExchangeOriginal]); null khi chưa tải xong.
+  /// [watch] in build, read in a callback.
+  String? _original({bool watch = false}) {
+    final order = (watch ? ref.watch(orderDetailProvider(widget.orderId)) : ref.read(orderDetailProvider(widget.orderId))).valueOrNull;
+    final payments =
+        (watch ? ref.watch(orderPaymentsProvider(widget.orderId)) : ref.read(orderPaymentsProvider(widget.orderId))).valueOrNull;
+    return ExchangeOriginal.of(
+      isCredit: order?.isCredit,
+      payments: payments == null ? null : [for (final p in payments.payments) (method: p.method, status: p.status)],
+    );
+  }
+
+  /// Đơn đã trả qua payOS: cửa hàng chỉ hoàn bằng chuyển khoản.
+  String _refundFor(String? original) =>
+      original == ExchangeOriginal.online ? ExchangeRefundMethod.bankTransfer : _refundMethod;
 
   @override
   void dispose() {
@@ -76,7 +93,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
   String? _atHomeProblem() {
     if (!_atHome) return null;
     if (_chosenAddressId() == null) return 'Thêm hoặc chọn địa chỉ để cửa hàng đến lấy hàng.';
-    if (_refundMethod != ExchangeRefundMethod.bankTransfer) return null;
+    if (_refundFor(_original()) != ExchangeRefundMethod.bankTransfer) return null;
     if (_bankName.text.trim().isEmpty || _bankHolder.text.trim().isEmpty) {
       return 'Nhập tên ngân hàng và tên chủ tài khoản để nhận tiền hoàn.';
     }
@@ -154,8 +171,8 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
     final replacements = List<ReplacementChoice>.of(_replacements);
     final method = _atHome ? ExchangeMethod.atHome : ExchangeMethod.inStore;
     final addressId = _atHome ? _chosenAddressId() : null;
-    final refundMethod = _atHome ? _refundMethod : null;
-    final bank = _atHome && _refundMethod == ExchangeRefundMethod.bankTransfer
+    final refundMethod = _atHome ? _refundFor(_original()) : null;
+    final bank = _atHome && refundMethod == ExchangeRefundMethod.bankTransfer
         ? ExchangeRefundBank(bankName: _bankName.text, accountNumber: _bankAccount.text, accountHolder: _bankHolder.text)
         : null;
     final signature = jsonEncode(ExchangeRepository.body(
@@ -260,6 +277,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
       return null;
     }
 
+    final original = _original(watch: true);
     final picked = _selections(r);
     final returnValue = picked.fold<double>(0, (a, s) => a + s.value);
     final replacementValue = _replacements.fold<double>(0, (a, c) => a + c.estimate);
@@ -279,8 +297,10 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  'Đơn ${r.orderNumber}. Chọn hàng muốn đổi lại và hàng muốn nhận. Sau khi cửa hàng duyệt, '
-                  '${_atHome ? 'nhân viên đến lấy hàng cần đổi; cửa hàng kiểm tra, tính tiền chênh lệch rồi giao hàng mới tới bạn.' : 'bạn mang hàng cần đổi đến cửa hàng; cửa hàng kiểm tra rồi giao hàng mới và tính tiền chênh lệch.'}\n'
+                  'Đơn ${r.orderNumber}. Chọn hàng muốn đổi lại và hàng muốn nhận. Sau khi cửa hàng duyệt, nhân viên '
+                  'giao hàng mới và nhận hàng cũ trong cùng một chuyến. Khi giao, nhân viên gọi video để cửa hàng kiểm tra '
+                  'hàng cũ: đạt hết thì đổi, có món không đạt thì chưa đổi lần này.\n'
+                  'Muốn đổi tại cửa hàng: bác mang hàng đến, nhân viên làm thủ tục tại quầy.\n'
                   'Cửa hàng nhận đổi trong $returnWindowDays ngày kể từ ngày nhận hàng, nguyên quy cách bán (nguyên bao, chai…).',
                   style: AppTextStyles.bodySmall.copyWith(color: AppColors.primaryDark),
                 ),
@@ -341,6 +361,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
               const _StepTitle('4. Cách đổi hàng'),
               CollectionMethodField(
                 method: _collection,
+                pickupOnly: true,
                 selectedId: _pickupAddressId,
                 enabled: !_submitting,
                 text: CollectionFieldText.exchange,
@@ -354,7 +375,8 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
               if (_atHome) ...[
                 const SizedBox(height: 12),
                 _RefundChoice(
-                  method: _refundMethod,
+                  original: original,
+                  method: _refundFor(original),
                   enabled: !_submitting,
                   bankName: _bankName,
                   bankAccount: _bankAccount,
@@ -404,8 +426,9 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      'Cửa hàng chốt giá khi nhận yêu cầu và tính tiền chênh lệch sau khi kiểm tra hàng. '
-                      'Nếu đơn còn nợ, giá trị hàng đổi lại được trừ vào công nợ trước.',
+                      'Cửa hàng chốt giá khi nhận yêu cầu. Giá trị hàng đổi lại trả cho hàng mới trước; '
+                      '${original == ExchangeOriginal.credit ? 'đơn mua ghi nợ thì phần chênh lệch cộng vào hoặc trừ bớt nợ (phải còn hạn mức).' : 'hàng mới đắt hơn thì bạn trả thêm qua payOS trước khi giao.'}',
+                      key: const Key('exc_money_rule'),
                       style: AppTextStyles.caption.copyWith(color: AppColors.textMuted),
                     ),
                   ),
@@ -447,6 +470,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
 /// Đổi tại nhà: nếu cửa hàng phải hoàn tiền (hàng mới rẻ hơn) thì nhận thế nào. Hàng mới đắt hơn thì trả qua payOS.
 class _RefundChoice extends StatelessWidget {
   const _RefundChoice({
+    required this.original,
     required this.method,
     required this.enabled,
     required this.bankName,
@@ -457,6 +481,8 @@ class _RefundChoice extends StatelessWidget {
     required this.onChanged,
   });
 
+  /// [ExchangeOriginal] của đơn gốc; null khi chưa biết (hiện như đơn trả tiền mặt).
+  final String? original;
   final String method;
   final bool enabled;
   final TextEditingController bankName;
@@ -471,6 +497,8 @@ class _RefundChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final transfer = method == ExchangeRefundMethod.bankTransfer;
+    final credit = original == ExchangeOriginal.credit;
+    final online = original == ExchangeOriginal.online;
     // A Material (not a coloured Container) so the radio tiles keep their ink.
     return Material(
       key: const Key('exc_refund'),
@@ -484,10 +512,20 @@ class _RefundChoice extends StatelessWidget {
             Text('Nhận tiền hoàn chênh lệch', style: AppTextStyles.labelLarge),
             const SizedBox(height: 4),
             Text(
-              dearer
-                  ? 'Hàng mới ước tính đắt hơn: bạn thanh toán phần chênh lệch qua payOS sau khi cửa hàng kiểm tra hàng. '
-                      'Lựa chọn dưới đây chỉ dùng nếu cửa hàng phải hoàn tiền.'
-                  : 'Chỉ dùng khi hàng mới rẻ hơn hàng đổi lại. Nếu hàng mới đắt hơn, bạn thanh toán phần chênh lệch qua payOS.',
+              credit
+                  ? (dearer
+                      ? 'Đơn mua ghi nợ: hàng mới đắt hơn thì phần chênh lệch được cộng vào nợ (phải còn đủ hạn mức).'
+                      : 'Đơn mua ghi nợ: hàng mới rẻ hơn thì phần chênh lệch trừ vào nợ còn lại của đơn. Nếu nợ còn ít hơn, '
+                          'cửa hàng chuyển khoản phần dư: khi đó chọn Chuyển khoản.')
+                  : online
+                      ? (dearer
+                          ? 'Đơn đã trả qua payOS: hàng mới đắt hơn thì bạn trả thêm phần chênh lệch qua payOS sau khi cửa hàng '
+                              'duyệt (trong 3 ngày). Nếu cửa hàng phải hoàn tiền thì chuyển khoản vào tài khoản dưới đây.'
+                          : 'Đơn đã trả qua payOS: cửa hàng chuyển khoản phần chênh lệch vào tài khoản của bạn.')
+                      : dearer
+                          ? 'Hàng mới ước tính đắt hơn: bạn thanh toán phần chênh lệch qua payOS sau khi cửa hàng duyệt '
+                              '(trong 3 ngày). Lựa chọn dưới đây chỉ dùng nếu cửa hàng phải hoàn tiền.'
+                          : 'Chỉ dùng khi hàng mới rẻ hơn hàng đổi lại. Nếu hàng mới đắt hơn, bạn thanh toán phần chênh lệch qua payOS.',
               key: const Key('exc_refund_hint'),
               style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
             ),
@@ -498,14 +536,18 @@ class _RefundChoice extends StatelessWidget {
               },
               child: Column(
                 children: [
-                  RadioListTile<String>(
-                    key: const Key('exc_refund_cash'),
-                    contentPadding: EdgeInsets.zero,
-                    enabled: enabled,
-                    value: ExchangeRefundMethod.cashOnDelivery,
-                    title: const Text('Tiền mặt'),
-                    subtitle: const Text('Nhân viên giao hàng mang tiền đến khi giao hàng mới, bạn ký nhận'),
-                  ),
+                  // An online original is refunded by transfer only; a credit one first reduces the debt.
+                  if (!online)
+                    RadioListTile<String>(
+                      key: const Key('exc_refund_cash'),
+                      contentPadding: EdgeInsets.zero,
+                      enabled: enabled,
+                      value: ExchangeRefundMethod.cashOnDelivery,
+                      title: Text(credit ? 'Trừ vào nợ' : 'Tiền mặt'),
+                      subtitle: Text(credit
+                          ? 'Phần chênh lệch trừ vào nợ còn lại của đơn này'
+                          : 'Nhân viên giao hàng đưa tiền khi đổi xong, bạn ký nhận'),
+                    ),
                   RadioListTile<String>(
                     key: const Key('exc_refund_transfer'),
                     contentPadding: EdgeInsets.zero,

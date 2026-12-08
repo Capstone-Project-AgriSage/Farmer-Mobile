@@ -9,6 +9,7 @@ import '../../helpers/app_harness.dart';
 import '../../helpers/catalog_fakes.dart';
 import '../../helpers/exchange_fakes.dart';
 import '../../helpers/order_fakes.dart';
+import '../../helpers/profile_fakes.dart';
 import '../../helpers/return_fakes.dart';
 
 const _net = ApiException(
@@ -56,6 +57,8 @@ Future<AppHarness> open(WidgetTester tester, String route,
     product('p3', name: 'Phân bón lá', fromPrice: 120000),
   ];
   h.catalog.details['p2'] = _fungicide();
+  // Exchanges from the app are at home (2026-12-07): the store needs an address.
+  h.profile.addresses = [makeAddress('home', isDefault: true, name: 'Nhà', line: 'Số 1')];
   setup?.call(h);
   await h.pump(tester, initial: route);
   await tester.pumpAndSettle();
