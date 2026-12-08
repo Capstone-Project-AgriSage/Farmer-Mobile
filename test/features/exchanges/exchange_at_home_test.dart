@@ -267,11 +267,19 @@ void main() {
       expect(textOf(tester, 'exc_money_rule'), contains('cộng vào hoặc trừ bớt nợ'));
     });
 
-    testWidgets('hàng mới ước tính đắt hơn: nhắc trả chênh lệch qua payOS', (tester) async {
-      await open(tester, '/orders/o1/exchange');
+    testWidgets('hàng mới đắt hơn: không hỏi cách nhận tiền hoàn, không gửi refundMethod', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange',
+          setup: (h) => h.orders.paymentsByOrder['o1'] =
+              paymentsOf(paid: 1560000, items: [paymentItem('p1', method: 'PAYOS', status: 'PAID')]));
       await fillForm(tester, bags: 1); // 780.000đ đổi lấy 900.000đ
       await tapKey(tester, 'exc_method_pickup');
-      expect(textOf(tester, 'exc_refund_hint'), contains('ước tính đắt hơn'));
+      expect(find.byKey(const Key('exc_refund')), findsNothing);
+      expect(find.byKey(const Key('exc_bank_name')), findsNothing);
+      await submit(tester);
+      final c = h.exchanges.creates.single;
+      expect(c.method, ExchangeMethod.atHome);
+      expect(c.refundMethod, isNull);
+      expect(c.refundBank, isNull);
     });
   });
 
