@@ -2,6 +2,11 @@ import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/features/exchanges/screens/exchange_detail_screen.dart';
 import 'package:farmer_mobile/features/exchanges/screens/exchange_request_screen.dart';
 import 'package:farmer_mobile/features/products/data/catalog_models.dart';
+import 'package:farmer_mobile/features/orders/data/order_models.dart';
+import 'package:farmer_mobile/features/returns/data/return_models.dart';
+import 'package:farmer_mobile/features/products/data/catalog_repository.dart';
+import 'package:farmer_mobile/features/exchanges/widgets/replacement_picker_sheet.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -111,6 +116,32 @@ Future<void> fillForm(WidgetTester tester, {String reason = '  Cần thuốc tr�
 }
 
 void main() {
+  testWidgets('picker invalidates an open product and ignores a stale add callback', (tester) async {
+    final catalog = FakeCatalogRepository()
+      ..all = [product('p2'), product('p3')]
+      ..details['p2'] = _fungicide();
+    var excluded = <String>{};
+    late StateSetter update;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [catalogRepositoryProvider.overrideWithValue(catalog)],
+      child: MaterialApp(home: Scaffold(body: StatefulBuilder(builder: (context, setState) {
+        update = setState;
+        return ReplacementPickerSheet(maxQuantity: 999, excludedProductIds: excluded);
+      }))),
+    ));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'exc_product_p2');
+    final staleAdd = tester.widget<ElevatedButton>(find.byKey(const Key('exc_pick_add'))).onPressed!;
+    update(() => excluded = {'p2'});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('exc_product_p2')), findsNothing);
+    expect(find.byKey(const Key('exc_product_p3')), findsOneWidget);
+    staleAdd();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReplacementPickerSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   group('Lối vào từ chi tiết đơn', () {
     testWidgets('đơn đã hoàn tất: có nút Yêu cầu đổi hàng, bấm mở màn tạo yêu cầu', (tester) async {
       await open(tester, '/orders/o1');
@@ -136,6 +167,63 @@ void main() {
   });
 
   group('Tạo yêu cầu đổi hàng', () {
+    for (final legacy in [false, true]) {
+      testWidgets('partial exchange excludes selected products and removes stale replacements (legacy: $legacy)', (tester) async {
+        tester.view.physicalSize = const Size(1200, 2200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final h = await open(tester, '/orders/o1/exchange', setup: (h) {
+          final json = returnableJson();
+          final original = Map<String, dynamic>.from((json['items'] as List).first as Map);
+          json['items'] = [
+            for (var n = 1; n <= 3; n++)
+              {...original, 'orderItemId': 'oi$n', 'productName': 'Product $n',
+                if (!legacy) 'storeProductId': 'p$n'},
+          ];
+          h.exchanges.exchangeables['o1'] = Returnable.fromJson(json);
+          final order = orderJson(status: 'COMPLETED');
+          final line = Map<String, dynamic>.from((order['items'] as List).first as Map);
+          order['items'] = [
+            for (var n = 1; n <= 3; n++) {...line, 'id': 'oi$n', 'storeProductId': legacy ? 'p$n' : 'old$n'},
+          ];
+          h.orders.orders['o1'] = OrderDetail.fromJson(order);
+          h.catalog.all = [for (var n = 1; n <= 3; n++) product('p$n', name: 'Product $n')];
+          h.catalog.details['p3'] = ProductDetail.fromJson(detailJson(id: 'p3'));
+        });
+        await tapKey(tester, 'exc_oi1_plus');
+        await tapKey(tester, 'exc_add_replacement');
+        expect(find.byKey(const Key('exc_product_p1')), findsNothing);
+        expect(find.byKey(const Key('exc_product_p2')), findsOneWidget);
+        expect(find.byKey(const Key('exc_product_p3')), findsOneWidget);
+        await tapKey(tester, 'exc_product_p2');
+        await tapKey(tester, 'exc_pack_thung');
+        await tapKey(tester, 'exc_pick_add');
+        expect(find.byKey(const Key('exc_rep_p2:thung')), findsOneWidget);
+        await tapKey(tester, 'exc_oi2_plus');
+        expect(find.byKey(const Key('exc_rep_p2:thung')), findsNothing);
+        expect(submitButton(tester).onPressed, isNull);
+        await tapKey(tester, 'exc_add_replacement');
+        expect(find.byKey(const Key('exc_product_p1')), findsNothing);
+        expect(find.byKey(const Key('exc_product_p2')), findsNothing);
+        expect(find.byKey(const Key('exc_product_p3')), findsOneWidget);
+        await tapKey(tester, 'exc_pick_close');
+        await tapKey(tester, 'exc_oi2_minus');
+        await tapKey(tester, 'exc_add_replacement');
+        expect(find.byKey(const Key('exc_product_p2')), findsOneWidget);
+        await tapKey(tester, 'exc_pick_close');
+        await tapKey(tester, 'exc_oi2_plus');
+        await tapKey(tester, 'exc_add_replacement');
+        await tapKey(tester, 'exc_product_p3');
+        await tapKey(tester, 'exc_pick_add');
+        await tester.enterText(find.byKey(const Key('exc_reason')), 'Partial exchange');
+        await tapKey(tester, 'exc_submit');
+        expect(h.exchanges.creates.single.replacements.map((r) => r.toJson()), [
+          {'storeProductId': 'p3', 'productPackagingId': 'kg', 'quantity': 1},
+        ]);
+      });
+    }
+
     testWidgets('ban đầu: hiện món còn đổi được, nút gửi khoá, nhắc chọn hàng', (tester) async {
       await open(tester, '/orders/o1/exchange');
       expect(find.text('Lúa giống ST25'), findsOneWidget);

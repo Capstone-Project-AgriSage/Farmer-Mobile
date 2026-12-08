@@ -118,6 +118,7 @@ class OrderAddress {
 class OrderLine {
   const OrderLine({
     required this.id,
+    this.storeProductId,
     required this.productName,
     required this.packagingName,
     required this.quantity,
@@ -127,6 +128,7 @@ class OrderLine {
   });
 
   final String id;
+  final String? storeProductId;
   final String productName;
   final String packagingName;
 
@@ -138,6 +140,7 @@ class OrderLine {
 
   factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
         id: json['id'] as String,
+        storeProductId: json['storeProductId'] as String?,
         productName: json['productName'] as String? ?? '',
         packagingName: json['packagingName'] as String? ?? '',
         quantity: asInt(json['quantity']) ?? 0,

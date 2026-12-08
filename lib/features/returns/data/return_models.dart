@@ -141,14 +141,15 @@ class ReturnSource {
       );
 }
 
-/// Chính sách đổi trả của cửa hàng (FLOW_4 §6, 2026-12-03): đổi/trả trong 30 ngày kể từ ngày nhận hàng, nguyên quy
+/// Chính sách đổi trả của cửa hàng (FLOW_4 §6, 2026-12-03): đổi/trả trong 7 ngày kể từ ngày nhận hàng, nguyên quy
 /// cách bán. Server là nơi chặn; app chỉ nói trước cho người dùng.
-const returnWindowDays = 30;
+const returnWindowDays = 7;
 
 /// Một món của đơn còn có thể trả (`ReturnableOrderItem`).
 class ReturnableItem {
   const ReturnableItem({
     required this.orderItemId,
+    this.storeProductId,
     required this.productName,
     required this.fulfilled,
     required this.alreadyReturned,
@@ -160,9 +161,10 @@ class ReturnableItem {
   });
 
   final String orderItemId;
+  final String? storeProductId;
   final String productName;
 
-  /// Ngày cuối còn đổi/trả được (chính sách cửa hàng: 30 ngày kể từ ngày nhận hàng); null với bản API cũ.
+  /// Ngày cuối còn đổi/trả được (chính sách cửa hàng: 7 ngày kể từ ngày nhận hàng); null với bản API cũ.
   final DateTime? deadline;
 
   /// Mọi số lượng bên dưới tính theo đơn vị nhỏ nhất ("base").
@@ -185,6 +187,7 @@ class ReturnableItem {
 
   factory ReturnableItem.fromJson(Map<String, dynamic> json) => ReturnableItem(
         orderItemId: json['orderItemId'] as String,
+        storeProductId: json['storeProductId'] as String?,
         productName: json['productName'] as String? ?? '',
         fulfilled: asInt(json['fulfilledBaseQuantity']) ?? 0,
         alreadyReturned: asInt(json['alreadyReturnedBaseQuantity']) ?? 0,
@@ -217,7 +220,7 @@ class Returnable {
   final String orderNumber;
   final List<ReturnableItem> items;
 
-  /// Câu của cửa hàng khi không còn gì đổi/trả được vì đã quá 30 ngày kể từ ngày nhận hàng.
+  /// Câu của cửa hàng khi không còn gì đổi/trả được vì đã quá 7 ngày kể từ ngày nhận hàng.
   final String? blockedReason;
 
   List<ReturnableItem> get available => items.where((i) => i.returnable > 0).toList();

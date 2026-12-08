@@ -11,9 +11,16 @@ import '../data/exchange_models.dart';
 
 /// Tìm một sản phẩm đang bán, chọn quy cách và số lượng; đóng lại với [ReplacementChoice].
 class ReplacementPickerSheet extends ConsumerStatefulWidget {
-  const ReplacementPickerSheet({super.key, required this.maxQuantity});
+  const ReplacementPickerSheet({
+    super.key,
+    required this.maxQuantity,
+    this.excludedProductIds = const {},
+    this.selectionAllowed = true,
+  });
 
   final int maxQuantity;
+  final Set<String> excludedProductIds;
+  final bool selectionAllowed;
 
   @override
   ConsumerState<ReplacementPickerSheet> createState() => _ReplacementPickerSheetState();
@@ -39,6 +46,15 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
   void initState() {
     super.initState();
     Future.microtask(_runSearch);
+  }
+
+  @override
+  void didUpdateWidget(covariant ReplacementPickerSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_product != null &&
+        (!widget.selectionAllowed || widget.excludedProductIds.contains(_product!.id))) {
+      _back();
+    }
   }
 
   @override
@@ -72,6 +88,7 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
   }
 
   Future<void> _open(CatalogProduct p) async {
+    if (!widget.selectionAllowed || widget.excludedProductIds.contains(p.id)) return;
     final gen = ++_detailGen;
     setState(() {
       _product = p;
@@ -82,7 +99,7 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
     });
     try {
       final d = await ref.read(catalogRepositoryProvider).product(p.id);
-      if (!mounted || gen != _detailGen) return;
+      if (!mounted || gen != _detailGen || widget.excludedProductIds.contains(p.id)) return;
       final buyable = d.purchasable;
       setState(() {
         _detail = d;
@@ -168,6 +185,8 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
   }
 
   Widget _resultsView() {
+    final results = _results.where((p) =>
+        widget.selectionAllowed && !widget.excludedProductIds.contains(p.id)).toList();
     if (_searching) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -191,7 +210,7 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
         ),
       );
     }
-    if (_results.isEmpty) {
+    if (results.isEmpty) {
       return Center(
         child: Text('Không tìm thấy sản phẩm phù hợp.',
             key: const Key('exc_search_empty'),
@@ -200,10 +219,10 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
     }
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-      itemCount: _results.length,
+      itemCount: results.length,
       separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.borderSubtle),
       itemBuilder: (_, i) {
-        final p = _results[i];
+        final p = results[i];
         return ListTile(
           key: Key('exc_product_${p.id}'),
           title: Text(p.name, style: AppTextStyles.bodyMedium),
@@ -320,14 +339,21 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
               width: double.infinity,
               child: ElevatedButton(
                 key: const Key('exc_pick_add'),
-                onPressed: d == null || _packaging == null
+                onPressed: d == null || _packaging == null || !widget.selectionAllowed ||
+                        widget.excludedProductIds.contains(p.id) || widget.excludedProductIds.contains(d.id)
                     ? null
-                    : () => Navigator.of(context).pop(ReplacementChoice(
+                    : () {
+                        if (!widget.selectionAllowed || widget.excludedProductIds.contains(p.id) ||
+                            widget.excludedProductIds.contains(d.id)) {
+                          return;
+                        }
+                        Navigator.of(context).pop(ReplacementChoice(
                           storeProductId: d.id,
                           productName: d.name,
                           packaging: _packaging!,
                           quantity: _quantity,
-                        )),
+                        ));
+                      },
                 child: const Text('Thêm vào hàng muốn nhận'),
               ),
             ),

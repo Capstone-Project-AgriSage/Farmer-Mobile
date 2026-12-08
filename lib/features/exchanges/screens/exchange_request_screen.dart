@@ -109,6 +109,27 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
             ReturnSelection(i, _units[i.orderItemId]!, 'OTHER'),
       ];
 
+  // Legacy responses need order details; wait for IDs before allowing replacements.
+  Set<String>? _excludedProducts() {
+    final r = ref.read(exchangeableProvider(widget.orderId)).valueOrNull?.returnable;
+    if (r == null) return null;
+    final order = ref.read(orderDetailProvider(widget.orderId)).valueOrNull;
+    final ids = <String>{};
+    for (final selection in _selections(r)) {
+      final item = selection.item;
+      final id = item.storeProductId ??
+          order?.items.where((line) => line.id == item.orderItemId).firstOrNull?.storeProductId;
+      if (id == null || id.isEmpty) return null;
+      ids.add(id);
+    }
+    return ids;
+  }
+
+  void _removeExcludedReplacements() {
+    final excluded = _excludedProducts();
+    _replacements.removeWhere((choice) => excluded == null || excluded.contains(choice.storeProductId));
+  }
+
   Future<void> _addReplacement() async {
     final choice = await showModalBottomSheet<ReplacementChoice>(
       context: context,
@@ -117,9 +138,20 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => const ReplacementPickerSheet(maxQuantity: maxReplacementQuantity),
+      builder: (_) => Consumer(builder: (context, ref, child) {
+        ref.watch(exchangeableProvider(widget.orderId));
+        ref.watch(orderDetailProvider(widget.orderId));
+        final excluded = _excludedProducts();
+        return ReplacementPickerSheet(
+          maxQuantity: maxReplacementQuantity,
+          excludedProductIds: excluded ?? const {},
+          selectionAllowed: excluded != null,
+        );
+      }),
     );
     if (choice == null || !mounted) return;
+    final excluded = _excludedProducts();
+    if (excluded == null || excluded.contains(choice.storeProductId)) return;
     setState(() {
       _error = null;
       final at = _replacements.indexWhere((r) => r.key == choice.key);
@@ -143,6 +175,8 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
       });
 
   Future<void> _submit(Returnable r) async {
+    if (_submitting) return;
+    setState(_removeExcludedReplacements);
     final picked = _selections(r);
     if (picked.isEmpty || _replacements.isEmpty) return;
     final reason = _reason.text.trim();
@@ -270,6 +304,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
       );
     }
     final names = ref.watch(orderDetailProvider(widget.orderId)).valueOrNull;
+    _removeExcludedReplacements();
     String? packaging(String itemId) {
       for (final l in names?.items ?? const []) {
         if (l.id == itemId) return l.packagingName;
@@ -315,6 +350,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
                   enabled: !_submitting,
                   onUnits: (v) => setState(() {
                     _units[i.orderItemId] = v;
+                    _removeExcludedReplacements();
                     _error = null;
                   }),
                 ),
