@@ -113,11 +113,20 @@ class _ExchangeDetailScreenState extends ConsumerState<ExchangeDetailScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               _Header(detail: x),
-              if (x.remainingToPay > 0) ...[
+              // One trip: only while the exchange waits for the money (a refused or expired one has nothing to pay).
+              if (x.remainingToPay > 0 && (!x.oneTrip || x.status == ExchangeStatus.approved)) ...[
                 const SizedBox(height: 12),
-                _PayDifferenceCard(amount: x.remainingToPay, onPay: () => _payDifference(x)),
+                _PayDifferenceCard(
+                  amount: x.remainingToPay,
+                  dueAt: x.oneTrip ? x.settlement?.paymentDueAt : null,
+                  onPay: () => _payDifference(x),
+                ),
               ],
-              if (x.atHome && ReturnPickupView.shows(x.returnDetail)) ...[
+              if (x.settlement case final one? when one.doorDecidedByName != null) ...[
+                const SizedBox(height: 12),
+                _DoorResult(settlement: one, done: x.status == ExchangeStatus.completed),
+              ],
+              if (x.atHome && !x.oneTrip && ReturnPickupView.shows(x.returnDetail)) ...[
                 const SizedBox(height: 12),
                 SectionCard(
                   icon: Icons.local_shipping_outlined,
@@ -252,10 +261,13 @@ class _Header extends StatelessWidget {
 
 /// Đổi tại nhà, hàng mới đắt hơn: còn phải trả phần chênh lệch để cửa hàng giao hàng.
 class _PayDifferenceCard extends StatelessWidget {
-  const _PayDifferenceCard({required this.amount, required this.onPay});
+  const _PayDifferenceCard({required this.amount, required this.onPay, this.dueAt});
 
   final double amount;
   final VoidCallback onPay;
+
+  /// Đổi tại nhà một chuyến: hạn trả, quá hạn yêu cầu tự huỷ.
+  final DateTime? dueAt;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -272,7 +284,12 @@ class _PayDifferenceCard extends StatelessWidget {
                 key: const Key('exchange_pay_amount'),
                 style: AppTextStyles.h3.copyWith(color: AppColors.statusWarning)),
             const SizedBox(height: 4),
-            Text('Thanh toán qua payOS. Sau khi nhận tiền, cửa hàng xác nhận và giao hàng mới tới bạn.',
+            Text(
+                dueAt == null
+                    ? 'Thanh toán qua payOS. Sau khi nhận tiền, cửa hàng xác nhận và giao hàng mới tới bạn.'
+                    : 'Thanh toán qua payOS trước ${formatDateTime(dueAt!)}. Sau khi nhận tiền, cửa hàng giao hàng mới và '
+                        'nhận hàng cũ trong cùng một chuyến. Quá hạn, yêu cầu đổi tự huỷ.',
+                key: const Key('exchange_pay_hint'),
                 style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
             const SizedBox(height: 10),
             SizedBox(
@@ -290,6 +307,31 @@ class _PayDifferenceCard extends StatelessWidget {
       );
 }
 
+/// Đổi tại nhà một chuyến: ai của cửa hàng đã kiểm tra hàng cũ qua video, và vì sao không đổi được (nếu có).
+class _DoorResult extends StatelessWidget {
+  const _DoorResult({required this.settlement, required this.done});
+
+  final ExchangeSettlement settlement;
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+        icon: done ? Icons.verified_outlined : Icons.report_gmailerrorred_outlined,
+        title: done ? 'Đã đổi tại nhà' : 'Không đổi được khi giao',
+        child: Column(
+          key: const Key('exchange_door_result'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Người kiểm tra hàng cũ: ${settlement.doorDecidedByName}', style: AppTextStyles.bodyMedium),
+            if (!done && settlement.doorFailureReason != null)
+              Text('Lý do: ${settlement.doorFailureReason}',
+                  key: const Key('exchange_door_reason'),
+                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusError)),
+          ],
+        ),
+      );
+}
+
 /// Đổi tại nhà: nếu cửa hàng phải hoàn tiền thì nhận thế nào (số tài khoản che bớt).
 class _RefundSection extends StatelessWidget {
   const _RefundSection({required this.detail});
@@ -302,12 +344,25 @@ class _RefundSection extends StatelessWidget {
     final cash = detail.returnDetail.refunds
         .where((r) => r.method == 'CASH' && r.status == 'PENDING')
         .firstOrNull;
+    final one = detail.settlement;
     return SectionCard(
       icon: Icons.payments_outlined,
       title: 'Nhận tiền hoàn chênh lệch',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (one != null && one.oneTrip && one.originalSettlement == ExchangeOriginal.credit)
+            Text('Đơn mua ghi nợ: tiền chênh lệch được cộng vào hoặc trừ bớt nợ của bạn.',
+                key: const Key('exchange_refund_credit'),
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+          if (one != null && one.transferDue > 0)
+            Text('Cửa hàng sẽ chuyển khoản ${formatVnd(one.transferDue)} cho bạn và gửi ảnh chuyển khoản.',
+                key: const Key('exchange_transfer_due'),
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+          if (one != null && one.cashAtDoor > 0 && detail.status != ExchangeStatus.completed)
+            Text('Khi đổi xong, nhân viên giao hàng đưa bạn ${formatVnd(one.cashAtDoor)} tiền mặt; bạn ký nhận trên máy.',
+                key: const Key('exchange_cash_at_door'),
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
           Text(ExchangeRefundMethod.label(detail.refundMethod ?? ExchangeRefundMethod.cashOnDelivery),
               key: const Key('exchange_refund_method'), style: AppTextStyles.bodyMedium),
           if (bank != null)

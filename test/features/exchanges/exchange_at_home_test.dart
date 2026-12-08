@@ -105,6 +105,37 @@ Future<String> errorText(WidgetTester tester) async {
 }
 
 /// Đổi tại nhà đã chốt: đơn thay thế giao tận nhà, còn [remaining] phải trả.
+/// One-trip exchange at home (2026-12-07): the replacement exists from approval; the money waits or the goods go out.
+ExchangeDetail oneTrip({
+  String status = 'APPROVED',
+  double remaining = 120000,
+  String orderStatus = 'PENDING_CONFIRMATION',
+  Map<String, dynamic> settlement = const {},
+}) {
+  final json = exchangeJson('e1',
+      status: status,
+      difference: 120000,
+      replacementOrderId: 'o9',
+      method: 'AT_HOME',
+      refundMethod: 'CASH_ON_DELIVERY',
+      replacement: {
+        'orderId': 'o9',
+        'orderNumber': 'DH-o9',
+        'orderStatus': orderStatus,
+        'fulfillmentType': 'DELIVERY',
+        'remainingToPay': remaining,
+      });
+  json['settlement'] = {
+    'oneTrip': true,
+    'originalSettlement': 'CASH',
+    'paymentDueAt': '2026-12-11T03:00:00Z',
+    'transferDue': 0,
+    'cashAtDoor': 0,
+    ...settlement,
+  };
+  return ExchangeDetail.fromJson(json);
+}
+
 ExchangeDetail completedAtHome({
   double difference = 120000,
   double remaining = 120000,
@@ -133,17 +164,18 @@ ExchangeDetail completedAtHome({
 
 void main() {
   group('Gửi yêu cầu: chọn cách đổi', () {
-    testWidgets('mặc định đổi tại cửa hàng: gửi như trước, không địa chỉ, không cách hoàn tiền', (tester) async {
+    testWidgets('chỉ còn đổi tại nhà (2026-12-07): không có lựa chọn mang đến cửa hàng, gửi AT_HOME', (tester) async {
       final h = await open(tester, '/orders/o1/exchange');
-      expect(find.byKey(const Key('exc_pickup_address')), findsNothing);
-      expect(find.byKey(const Key('exc_refund')), findsNothing);
+      expect(find.byKey(const Key('exc_method_drop_off')), findsNothing);
       await fillForm(tester);
+      expect(find.textContaining('trong cùng một chuyến'), findsOneWidget);
+      expect(find.textContaining('nhân viên làm thủ tục tại quầy'), findsOneWidget);
       await submit(tester);
 
       final c = h.exchanges.creates.single;
-      expect(c.method, ExchangeMethod.inStore);
-      expect(c.pickupAddressId, isNull);
-      expect(c.refundMethod, isNull);
+      expect(c.method, ExchangeMethod.atHome);
+      expect(c.pickupAddressId, 'home');
+      expect(c.refundMethod, ExchangeRefundMethod.cashOnDelivery);
       expect(c.refundBank, isNull);
     });
 
@@ -153,7 +185,6 @@ void main() {
       await tapKey(tester, 'exc_method_pickup');
       await tester.ensureVisible(find.byKey(const Key('exc_pickup_address')));
       expect(find.textContaining('Nhà · Số 1'), findsOneWidget);
-      expect(find.textContaining('nhân viên đến lấy hàng cần đổi'), findsOneWidget);
       await submit(tester);
 
       final c = h.exchanges.creates.single;
@@ -209,18 +240,31 @@ void main() {
           {'bankName': 'Vietcombank', 'accountNumber': '0123456789', 'accountHolder': 'NGUYEN VAN HUNG'});
     });
 
-    testWidgets('quay lại đổi tại cửa hàng: không gửi ngân hàng đã nhập', (tester) async {
-      final h = await open(tester, '/orders/o1/exchange');
+    testWidgets('đơn đã trả qua payOS: chỉ hoàn bằng chuyển khoản, phải nhập ngân hàng', (tester) async {
+      final h = await open(tester, '/orders/o1/exchange',
+          setup: (h) => h.orders.paymentsByOrder['o1'] =
+              paymentsOf(paid: 1560000, items: [paymentItem('p1', method: 'PAYOS', status: 'PAID')]));
       await fillForm(tester);
-      await tapKey(tester, 'exc_method_pickup');
-      await tapKey(tester, 'exc_refund_transfer');
-      await typeKey(tester, 'exc_bank_name', 'Vietcombank');
-      await tapKey(tester, 'exc_method_drop_off');
-      expect(find.byKey(const Key('exc_refund')), findsNothing);
+      expect(find.byKey(const Key('exc_refund_cash')), findsNothing);
+      expect(textOf(tester, 'exc_refund_hint'), contains('Đơn đã trả qua payOS'));
       await submit(tester);
-      final c = h.exchanges.creates.single;
-      expect(c.method, ExchangeMethod.inStore);
-      expect(c.refundBank, isNull);
+      expect(await errorText(tester), 'Nhập tên ngân hàng và tên chủ tài khoản để nhận tiền hoàn.');
+      expect(h.exchanges.creates, isEmpty);
+
+      await typeKey(tester, 'exc_bank_name', 'Vietcombank');
+      await typeKey(tester, 'exc_bank_holder', 'NGUYEN VAN HUNG');
+      await typeKey(tester, 'exc_bank_account', '0123456789');
+      await submit(tester);
+      expect(h.exchanges.creates.single.refundMethod, ExchangeRefundMethod.bankTransfer);
+    });
+
+    testWidgets('đơn mua ghi nợ: hàng rẻ hơn thì trừ vào nợ, hàng đắt hơn thì cộng vào nợ', (tester) async {
+      await open(tester, '/orders/o1/exchange',
+          setup: (h) => h.orders.orders['o1'] = orderOf(id: 'o1', status: 'COMPLETED', settlement: 'CREDIT'));
+      await fillForm(tester);
+      expect(textOf(tester, 'exc_refund_hint'), contains('trừ vào nợ'));
+      expect(find.text('Trừ vào nợ'), findsOneWidget);
+      expect(textOf(tester, 'exc_money_rule'), contains('cộng vào hoặc trừ bớt nợ'));
     });
 
     testWidgets('hàng mới ước tính đắt hơn: nhắc trả chênh lệch qua payOS', (tester) async {
@@ -228,6 +272,52 @@ void main() {
       await fillForm(tester, bags: 1); // 780.000đ đổi lấy 900.000đ
       await tapKey(tester, 'exc_method_pickup');
       expect(textOf(tester, 'exc_refund_hint'), contains('ước tính đắt hơn'));
+    });
+  });
+
+  group('Chi tiết đổi tại nhà một chuyến', () {
+    testWidgets('đã duyệt, chờ trả chênh lệch: hạn 3 ngày, nút thanh toán mở payOS', (tester) async {
+      final h = await open(tester, '/exchanges/e1', setup: (h) => h.exchanges.details['e1'] = oneTrip());
+      expect(textOf(tester, 'exchange_status'), 'Chờ bạn thanh toán chênh lệch');
+      expect(textOf(tester, 'exchange_pay_hint'), contains('trong cùng một chuyến'));
+      expect(textOf(tester, 'exchange_pay_hint'), contains('11/12/2026'));
+      expect(find.text('Cửa hàng đến lấy hàng đổi'), findsNothing);
+      await tapKey(tester, 'exchange_pay_difference');
+      expect(h.payments.calls, ['create:o9']);
+    });
+
+    testWidgets('đã trả: đang chuẩn bị giao đổi, nói về cuộc gọi video', (tester) async {
+      await open(tester, '/exchanges/e1',
+          setup: (h) => h.exchanges.details['e1'] = oneTrip(remaining: 0, orderStatus: 'CONFIRMED'));
+      expect(textOf(tester, 'exchange_status'), 'Đang chuẩn bị giao đổi');
+      expect(find.textContaining('gọi video'), findsOneWidget);
+      expect(find.byKey(const Key('exchange_pay_card')), findsNothing);
+    });
+
+    testWidgets('không đổi được khi giao: người kiểm tra, lý do, không còn nút thanh toán', (tester) async {
+      await open(tester, '/exchanges/e1',
+          setup: (h) => h.exchanges.details['e1'] = oneTrip(status: 'REJECTED', settlement: {
+                'doorDecidedByName': 'Chủ Cửa Hàng',
+                'doorFailureReason': 'Bao đã mở',
+              }));
+      expect(textOf(tester, 'exchange_status'), 'Không đổi được khi giao');
+      expect(find.byKey(const Key('exchange_pay_card')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('exchange_door_result')));
+      expect(find.text('Người kiểm tra hàng cũ: Chủ Cửa Hàng'), findsOneWidget);
+      expect(textOf(tester, 'exchange_door_reason'), 'Lý do: Bao đã mở');
+    });
+
+    testWidgets('đổi xong, đơn ghi nợ, cửa hàng còn phải chuyển khoản: nói rõ', (tester) async {
+      await open(tester, '/exchanges/e1',
+          setup: (h) => h.exchanges.details['e1'] = oneTrip(status: 'COMPLETED', remaining: 0, orderStatus: 'COMPLETED', settlement: {
+                'originalSettlement': 'CREDIT',
+                'doorDecidedByName': 'Nhân Viên Bán',
+                'transferDue': 50000,
+              }));
+      await tester.ensureVisible(find.byKey(const Key('exchange_transfer_due')));
+      expect(textOf(tester, 'exchange_transfer_due'), contains('50.000đ'));
+      expect(find.byKey(const Key('exchange_refund_credit')), findsOneWidget);
+      expect(find.text('Đã đổi tại nhà'), findsOneWidget);
     });
   });
 
