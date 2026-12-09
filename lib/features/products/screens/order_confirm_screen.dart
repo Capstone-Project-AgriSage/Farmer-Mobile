@@ -25,7 +25,11 @@ import '../../payment/widgets/payment_actions.dart';
 
 /// Xác nhận đặt hàng (checkout) từ giỏ hàng hiện tại.
 class OrderConfirmScreen extends ConsumerStatefulWidget {
-  const OrderConfirmScreen({super.key});
+  const OrderConfirmScreen({super.key, this.buyNow = false});
+
+  /// Mở từ nút "Mua ngay": giỏ chỉ còn sản phẩm đó, các dòng khác đã được cất đi
+  /// ([CartNotifier.startBuyNow]) và được trả về giỏ khi rời màn này.
+  final bool buyNow;
 
   @override
   ConsumerState<OrderConfirmScreen> createState() => _OrderConfirmScreenState();
@@ -44,9 +48,14 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
   bool _submitting = false;
   String _error = '';
 
+  /// Lấy sẵn để trả giỏ trong [dispose] (lúc đó không dùng `ref` được nữa).
+  late final CartNotifier _cart;
+  ScaffoldMessengerState? _messenger;
+
   @override
   void initState() {
     super.initState();
+    _cart = ref.read(cartProvider.notifier);
     // Giá có thể đổi từ lúc xem giỏ: lấy giỏ mới nhất trước khi đặt (một lần).
     Future.microtask(() => ref.read(cartProvider.notifier).refresh());
     // Snackbar của màn trước (vd. "Đã thêm vào giỏ") không được che ô tick/nút đặt hàng.
@@ -56,8 +65,24 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  @override
   void dispose() {
     _noteCtrl.dispose();
+    if (widget.buyNow && _cart.isBuyingNow) {
+      final messenger = _messenger;
+      _cart.endBuyNow().then((failed) {
+        if (failed > 0) {
+          messenger?.showSnackBar(SnackBar(
+              content: Text('Không trả lại được $failed sản phẩm vào giỏ hàng '
+                  '(có thể đã ngừng bán).')));
+        }
+      });
+    }
     super.dispose();
   }
 
@@ -129,8 +154,8 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
             addressId: address?.id,
             note: _noteCtrl.text,
           );
-      // Giỏ đã chuyển thành đơn: tải lại (rỗng) và làm mới danh sách đơn.
-      ref.read(cartProvider.notifier).refresh();
+      // Giỏ đã chuyển thành đơn: tải lại (rỗng) và làm mới danh sách đơn. Mua ngay thì [dispose] trả giỏ cũ và tự tải lại.
+      if (!widget.buyNow) ref.read(cartProvider.notifier).refresh();
       invalidateOrders(ref);
       messenger.showSnackBar(
           SnackBar(content: Text('Đặt hàng thành công: ${order.orderNumber}')));
@@ -216,9 +241,9 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
         backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(44),
-          child: _CheckoutSteps(current: 1),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: _CheckoutSteps(current: 1, buyNow: widget.buyNow),
         ),
       ),
       body: cartAsync.when(
@@ -322,6 +347,16 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                       title: 'Sản phẩm (${cart.lines.length})',
                       child: Column(
                         children: [
+                          if (widget.buyNow && !cart.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                'Mua ngay: các sản phẩm khác trong giỏ hàng vẫn được giữ lại.',
+                                key: const Key('buy_now_note'),
+                                style: AppTextStyles.bodySmall
+                                    .copyWith(color: AppColors.textSecondary),
+                              ),
+                            ),
                           for (final l in cart.lines) _CartLineSummary(l),
                           if (cart.hasUnavailable || cart.hasStockShortage)
                             Padding(
@@ -330,12 +365,16 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                                 children: [
                                   Expanded(
                                     child: AuthBanner(cart.hasUnavailable
-                                        ? 'Có sản phẩm không còn đặt được. Hãy xoá trong giỏ hàng.'
-                                        : 'Cửa hàng không đủ hàng cho một số sản phẩm. Hãy giảm số lượng trong giỏ hàng.'),
+                                        ? (widget.buyNow
+                                            ? 'Sản phẩm này hiện không đặt được.'
+                                            : 'Có sản phẩm không còn đặt được. Hãy xoá trong giỏ hàng.')
+                                        : (widget.buyNow
+                                            ? 'Cửa hàng không đủ hàng. Hãy quay lại giảm số lượng.'
+                                            : 'Cửa hàng không đủ hàng cho một số sản phẩm. Hãy giảm số lượng trong giỏ hàng.')),
                                   ),
                                   TextButton(
                                     onPressed: () => context.pop(),
-                                    child: const Text('Về giỏ'),
+                                    child: Text(widget.buyNow ? 'Quay lại' : 'Về giỏ'),
                                   ),
                                 ],
                               ),
@@ -662,12 +701,14 @@ class _CartLineSummary extends StatelessWidget {
 
 /// Thanh bước đơn giản dưới tiêu đề: Giỏ hàng → Xác nhận → Thanh toán.
 class _CheckoutSteps extends StatelessWidget {
-  const _CheckoutSteps({required this.current});
+  const _CheckoutSteps({required this.current, this.buyNow = false});
 
-  /// 0 = giỏ hàng, 1 = xác nhận, 2 = thanh toán.
+  /// 0 = giỏ hàng (hoặc chọn sản phẩm khi mua ngay), 1 = xác nhận, 2 = thanh toán.
   final int current;
+  final bool buyNow;
 
-  static const _labels = ['Giỏ hàng', 'Xác nhận', 'Thanh toán'];
+  List<String> get _labels =>
+      [buyNow ? 'Chọn hàng' : 'Giỏ hàng', 'Xác nhận', 'Thanh toán'];
 
   @override
   Widget build(BuildContext context) {
