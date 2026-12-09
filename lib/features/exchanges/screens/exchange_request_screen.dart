@@ -612,6 +612,7 @@ class _RefundChoice extends StatelessWidget {
               ),
             ),
             if (transfer) ...[
+              const SizedBox(height: 8),
               RefundBankFields(bankName: bankName, account: bankAccount, holder: bankHolder, enabled: enabled, onChanged: onChanged),
               const SizedBox(height: 4),
               Text('Thông tin này chỉ dùng để cửa hàng hoàn tiền cho lần đổi hàng này.',
