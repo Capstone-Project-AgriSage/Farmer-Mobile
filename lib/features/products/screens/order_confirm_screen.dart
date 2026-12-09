@@ -25,11 +25,12 @@ import '../../payment/widgets/payment_actions.dart';
 
 /// Xác nhận đặt hàng (checkout) từ giỏ hàng hiện tại.
 class OrderConfirmScreen extends ConsumerStatefulWidget {
-  const OrderConfirmScreen({super.key, this.buyNow = false});
+  const OrderConfirmScreen({super.key, this.buyNow = false, this.cartItemIds});
 
   /// Mở từ nút "Mua ngay": giỏ chỉ còn sản phẩm đó, các dòng khác đã được cất đi
   /// ([CartNotifier.startBuyNow]) và được trả về giỏ khi rời màn này.
   final bool buyNow;
+  final Set<String>? cartItemIds;
 
   @override
   ConsumerState<OrderConfirmScreen> createState() => _OrderConfirmScreenState();
@@ -153,6 +154,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
             fulfillmentType: _fulfillment,
             addressId: address?.id,
             note: _noteCtrl.text,
+            cartItemIds: widget.cartItemIds?.toList(),
           );
       // Giỏ đã chuyển thành đơn: tải lại (rỗng) và làm mới danh sách đơn. Mua ngay thì [dispose] trả giỏ cũ và tự tải lại.
       if (!widget.buyNow) ref.read(cartProvider.notifier).refresh();
@@ -219,7 +221,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cartAsync = ref.watch(cartProvider);
+    final cartAsync = ref.watch(cartProvider).whenData((cart) => widget.cartItemIds == null ? cart : cart.selected(widget.cartItemIds!));
     final addresses = ref.watch(addressesProvider);
     final credit = ref.watch(myCreditProvider);
     final cart = cartAsync.valueOrNull;

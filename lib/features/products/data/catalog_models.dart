@@ -253,6 +253,10 @@ class Cart {
   final List<CartLine> lines;
   final double subtotal;
 
+  Cart selected(Set<String> ids) {
+    final items = lines.where((l) => ids.contains(l.id)).toList();
+    return Cart(id: id, lines: items, subtotal: items.fold<double>(0, (sum, l) => sum + (l.lineTotal ?? 0)));
+  }
   bool get isEmpty => lines.isEmpty;
 
   /// Còn dòng không đặt được thì phải xoá trước khi đặt hàng.

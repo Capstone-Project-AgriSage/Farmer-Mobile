@@ -157,6 +157,7 @@ class FakeOrderRepository extends OrderRepository {
 
   @override
   Future<OrderDetail> checkout({
+    List<String>? cartItemIds,
     required String settlementType,
     required String fulfillmentType,
     String? addressId,

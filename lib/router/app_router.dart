@@ -390,7 +390,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.orderConfirm,
-        builder: (_, __) => const OrderConfirmScreen(),
+        builder: (_, state) => OrderConfirmScreen(cartItemIds: state.extra as Set<String>?),
       ),
       GoRoute(
         path: AppRoutes.orderList,

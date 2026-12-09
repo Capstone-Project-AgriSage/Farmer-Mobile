@@ -21,6 +21,10 @@ Future<AppHarness> open(WidgetTester tester, String route,
   setup?.call(h);
   await h.pump(tester, initial: route);
   await tester.pumpAndSettle();
+  if (route == '/cart' && find.byKey(const Key('cart_select_all')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('cart_select_all')));
+    await tester.pumpAndSettle();
+  }
   return h;
 }
 
@@ -408,6 +412,20 @@ void main() {
   });
 
   group('Giỏ hàng', () {
+    testWidgets('chỉ tính sản phẩm tick và chuyển đúng lựa chọn sang xác nhận', (tester) async {
+      final h = AppHarness()..signIn();
+      h.cart.cart = cartOf([line('a'), line('b')]);
+      await h.pump(tester, initial: '/cart');
+      await tester.pumpAndSettle();
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('cart_select_a')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tạm tính (1 sản phẩm)'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '780.000đ');
+      await tester.tap(find.byKey(const Key('cart_checkout')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sản phẩm (1)'), findsOneWidget);
+    });
     Finder lineTile(String id) => find.byKey(Key('cart_line_$id'));
     Finder inLine(String id, Key key) => find.descendant(of: lineTile(id), matching: find.byKey(key));
 
@@ -620,6 +638,8 @@ void main() {
     await tester.tap(find.byKey(const Key('cart_button')));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('cart_select_all')));
+    await tester.pumpAndSettle();
     expect(h.cart.cart.lines.single.quantity, 3);
     expect(find.text('Bao 25 kg · 780.000đ'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '2.340.000đ');

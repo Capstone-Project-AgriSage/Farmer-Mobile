@@ -59,6 +59,7 @@ class OrderRepository {
 
   /// Đặt hàng từ giỏ hiện tại. [addressId] bắt buộc khi giao hàng.
   Future<OrderDetail> checkout({
+    List<String>? cartItemIds,
     required String settlementType,
     required String fulfillmentType,
     String? addressId,
@@ -71,6 +72,7 @@ class OrderRepository {
             '/api/me/orders',
             data: {
               'source': AppConfig.orderSource,
+              if (cartItemIds != null) 'cartItemIds': cartItemIds,
               'settlementType': settlementType,
               'fulfillmentType': fulfillmentType,
               if (fulfillmentType == FulfillmentType.delivery)
