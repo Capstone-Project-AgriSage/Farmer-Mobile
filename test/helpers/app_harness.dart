@@ -251,7 +251,8 @@ class AppHarness {
         GoRoute(path: AppRoutes.cart, builder: (_, __) => const CartScreen()),
         GoRoute(
           path: AppRoutes.orderConfirm,
-          builder: (_, __) => const OrderConfirmScreen(),
+          builder: (_, state) => OrderConfirmScreen(
+              buyNow: state.uri.queryParameters['buyNow'] == '1'),
         ),
         GoRoute(
             path: AppRoutes.orderList,

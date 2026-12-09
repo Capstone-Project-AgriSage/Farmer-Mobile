@@ -248,6 +248,59 @@ class CartNotifier extends AsyncNotifier<Cart> {
     state = AsyncData(current);
   }
 
+  /// Các dòng giỏ đang được cất đi trong lúc "Mua ngay" (null = không mua ngay).
+  List<CartLine>? _held;
+
+  /// Đang "Mua ngay" một sản phẩm, các dòng khác của giỏ đã được cất đi.
+  bool get isBuyingNow => _held != null;
+
+  /// "Mua ngay" chỉ một sản phẩm: server đặt hàng cả giỏ, nên giỏ được cất đi, chỉ để lại đúng dòng này. Gọi
+  /// [endBuyNow] khi rời màn xác nhận (đã đặt hay chưa) để trả các dòng cũ về giỏ. Dòng bị từ chối thì giỏ được trả
+  /// lại như cũ rồi ném lại lỗi.
+  Future<void> startBuyNow({
+    required String storeProductId,
+    required String packagingId,
+    required int quantity,
+  }) async {
+    if (_held != null) await endBuyNow();
+    final before = await _repo.get();
+    if (before.lines.isNotEmpty) await _repo.clear();
+    _held = before.lines;
+    try {
+      state = AsyncData(await _repo.add(
+          storeProductId: storeProductId, packagingId: packagingId, quantity: quantity));
+    } on ApiException {
+      await endBuyNow();
+      rethrow;
+    }
+  }
+
+  /// Bỏ dòng "Mua ngay" còn trong giỏ (nếu chưa đặt) và trả các dòng đã cất về giỏ. Trả về số dòng không trả lại
+  /// được (sản phẩm ngừng bán, mất mạng...).
+  Future<int> endBuyNow() async {
+    final held = _held;
+    if (held == null) return 0;
+    _held = null;
+    var failed = 0;
+    try {
+      await _repo.clear();
+    } on ApiException {
+      // Vẫn thử trả các dòng cũ.
+    }
+    for (final l in held) {
+      try {
+        await _repo.add(
+            storeProductId: l.storeProductId,
+            packagingId: l.productPackagingId,
+            quantity: l.quantity);
+      } on ApiException {
+        failed++;
+      }
+    }
+    state = await AsyncValue.guard(_repo.get);
+    return failed;
+  }
+
   Future<void> setQuantity(String itemId, int quantity) =>
       _apply(() => _repo.setQuantity(itemId, quantity));
 
