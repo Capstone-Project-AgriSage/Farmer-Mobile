@@ -18,6 +18,8 @@ import '../../returns/data/return_models.dart';
 import '../../returns/providers/return_providers.dart';
 import '../../returns/widgets/collection_method_field.dart';
 import '../data/exchange_models.dart';
+import '../data/refund_banks.dart';
+import '../widgets/refund_bank_fields.dart';
 import '../data/exchange_repository.dart';
 import '../providers/exchange_providers.dart';
 import '../widgets/replacement_picker_sheet.dart';
@@ -89,14 +91,23 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
     return (addresses.where((a) => a.id == _pickupAddressId).firstOrNull ?? defaultPickupAddress(addresses))?.id;
   }
 
+  bool _needsRefund() {
+    final r = ref.read(exchangeableProvider(widget.orderId)).valueOrNull?.returnable;
+    if (r == null || _replacements.isEmpty) return false;
+    final selected = _selections(r);
+    return selected.isNotEmpty && selected.fold<double>(0, (sum, s) => sum + s.value) >
+        _replacements.fold<double>(0, (sum, c) => sum + c.estimate);
+  }
+
   /// Điều còn thiếu của phần đổi tại nhà, bằng lời cho người dùng; null khi đủ.
   String? _atHomeProblem() {
     if (!_atHome) return null;
     if (_chosenAddressId() == null) return 'Thêm hoặc chọn địa chỉ để cửa hàng đến lấy hàng.';
-    if (_refundFor(_original()) != ExchangeRefundMethod.bankTransfer) return null;
+    if (!_needsRefund() || _refundFor(_original()) != ExchangeRefundMethod.bankTransfer) return null;
     if (_bankName.text.trim().isEmpty || _bankHolder.text.trim().isEmpty) {
       return 'Nhập tên ngân hàng và tên chủ tài khoản để nhận tiền hoàn.';
     }
+    if (!refundBanks.any((b) => b.name.toLowerCase() == _bankName.text.trim().toLowerCase())) return 'Chọn ngân hàng trong danh sách.';
     if (!RegExp(r'^[0-9]{6,30}$').hasMatch(_bankAccount.text.trim())) {
       return 'Số tài khoản gồm 6 đến 30 chữ số.';
     }
@@ -205,7 +216,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
     final replacements = List<ReplacementChoice>.of(_replacements);
     final method = _atHome ? ExchangeMethod.atHome : ExchangeMethod.inStore;
     final addressId = _atHome ? _chosenAddressId() : null;
-    final refundMethod = _atHome ? _refundFor(_original()) : null;
+    final refundMethod = _atHome && _needsRefund() ? _refundFor(_original()) : null;
     final bank = _atHome && refundMethod == ExchangeRefundMethod.bankTransfer
         ? ExchangeRefundBank(bankName: _bankName.text, accountNumber: _bankAccount.text, accountHolder: _bankHolder.text)
         : null;
@@ -408,7 +419,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
                 }),
                 onAddress: (id) => setState(() => _pickupAddressId = id),
               ),
-              if (_atHome) ...[
+              if (_atHome && picked.isNotEmpty && _replacements.isNotEmpty && difference < 0) ...[
                 const SizedBox(height: 12),
                 _RefundChoice(
                   original: original,
@@ -425,6 +436,11 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
                   onChanged: () => setState(() => _error = null),
                 ),
               ],
+              if (_atHome && picked.isNotEmpty && _replacements.isNotEmpty && difference >= 0)
+                Padding(padding: const EdgeInsets.only(top: 12), child: Text(
+                  difference == 0 ? 'Đổi ngang giá, không cần thông tin nhận tiền hoàn.' :
+                  (original == ExchangeOriginal.credit ? 'Phần chênh lệch được cộng vào nợ nếu còn đủ hạn mức.' : 'Hàng mới ước tính đắt hơn: bạn trả chênh lệch qua payOS sau khi cửa hàng duyệt.'),
+                  key: const Key('exc_refund_hint'))),
               if (_error != null) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -596,34 +612,7 @@ class _RefundChoice extends StatelessWidget {
               ),
             ),
             if (transfer) ...[
-              TextField(
-                key: const Key('exc_bank_name'),
-                controller: bankName,
-                enabled: enabled,
-                maxLength: 100,
-                onChanged: (_) => onChanged(),
-                decoration: const InputDecoration(labelText: 'Ngân hàng', counterText: ''),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('exc_bank_account'),
-                controller: bankAccount,
-                enabled: enabled,
-                maxLength: 30,
-                keyboardType: TextInputType.number,
-                onChanged: (_) => onChanged(),
-                decoration: const InputDecoration(labelText: 'Số tài khoản', counterText: ''),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('exc_bank_holder'),
-                controller: bankHolder,
-                enabled: enabled,
-                maxLength: 150,
-                textCapitalization: TextCapitalization.characters,
-                onChanged: (_) => onChanged(),
-                decoration: const InputDecoration(labelText: 'Chủ tài khoản', counterText: ''),
-              ),
+              RefundBankFields(bankName: bankName, account: bankAccount, holder: bankHolder, enabled: enabled, onChanged: onChanged),
               const SizedBox(height: 4),
               Text('Thông tin này chỉ dùng để cửa hàng hoàn tiền cho lần đổi hàng này.',
                   style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),

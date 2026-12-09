@@ -275,6 +275,27 @@ void main() {
     });
   });
 
+  testWidgets('payOS hàng mới đắt hơn không hỏi tài khoản và gửi không kèm thông tin hoàn', (tester) async {
+    final h = await open(tester, '/orders/o1/exchange', setup: (h) => h.orders.paymentsByOrder['o1'] = paymentsOf(paid: 1560000, items: [paymentItem('p1', method: 'PAYOS', status: 'PAID')]));
+    await fillForm(tester, bags: 1);
+    expect(find.byKey(const Key('exc_bank_name')), findsNothing);
+    expect(find.byKey(const Key('exc_refund')), findsNothing);
+    await submit(tester);
+    expect(h.exchanges.creates.single.refundMethod, isNull);
+    expect(h.exchanges.creates.single.refundBank, isNull);
+  });
+
+  testWidgets('payOS đổi ngang giá không hỏi tài khoản', (tester) async {
+    final h = await open(tester, '/orders/o1/exchange', setup: (h) {
+      h.orders.paymentsByOrder['o1'] = paymentsOf(paid: 1560000, items: [paymentItem('p1', method: 'PAYOS', status: 'PAID')]);
+      h.catalog.details['p2'] = ProductDetail.fromJson(detailJson(id: 'p2', packagings: [{'id': 'chai', 'unitName': 'Chai', 'packagingName': 'Chai', 'conversionToBase': 1, 'isBaseUnit': true, 'price': 390000.0}]));
+    });
+    await fillForm(tester, bags: 1);
+    expect(find.byKey(const Key('exc_refund')), findsNothing);
+    await submit(tester);
+    expect(h.exchanges.creates.single.refundBank, isNull);
+  });
+
   group('Chi tiết đổi tại nhà một chuyến', () {
     testWidgets('đã duyệt, chờ trả chênh lệch: hạn 3 ngày, nút thanh toán mở payOS', (tester) async {
       final h = await open(tester, '/exchanges/e1', setup: (h) => h.exchanges.details['e1'] = oneTrip());
