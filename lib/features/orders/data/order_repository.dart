@@ -274,6 +274,13 @@ class CreditRepository {
       throw ApiException.from(e);
     }
   }
+
+  /// Hạn trả dự kiến cho một đơn mua chịu đặt hôm nay (`GET /api/me/crop-seasons/current`).
+  Future<CurrentCropSeason> currentSeason() => apiCall(() async {
+        final res =
+            await _dio.get<Map<String, dynamic>>('/api/me/crop-seasons/current');
+        return CurrentCropSeason.fromJson(res.data!);
+      });
 }
 
 final orderRepositoryProvider =

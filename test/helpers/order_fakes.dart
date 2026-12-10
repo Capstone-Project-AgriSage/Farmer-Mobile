@@ -350,10 +350,22 @@ class FakeCreditRepository extends CreditRepository {
   CreditSummary? credit;
   Object? error;
 
+  /// Vụ hiện tại; mặc định không có vụ nào đang nhận đơn (giữ câu "trả trong N ngày").
+  CurrentCropSeason season = const CurrentCropSeason(dueRule: 'NONE');
+  Object? seasonError;
+  int seasonCalls = 0;
+
   @override
   Future<CreditSummary?> mine() async {
     if (error != null) throw error!;
     return credit;
+  }
+
+  @override
+  Future<CurrentCropSeason> currentSeason() async {
+    seasonCalls++;
+    if (seasonError != null) throw seasonError!;
+    return season;
   }
 }
 
