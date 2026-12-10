@@ -128,8 +128,9 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
         _error = e.message;
       });
       // Số liệu có thể đã đổi (vừa có yêu cầu khác): tải lại.
-      if (e.statusCode == 422)
+      if (e.statusCode == 422) {
         ref.invalidate(returnableProvider(widget.orderId));
+      }
     }
   }
 
@@ -148,9 +149,10 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
         _error = null;
       });
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() =>
             _error = 'Không mở được máy ảnh hoặc thư viện. Vui lòng thử lại.');
+      }
     }
   }
 
