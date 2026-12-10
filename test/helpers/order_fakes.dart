@@ -291,10 +291,14 @@ class FakePaymentRepository extends PaymentRepository {
 
   int? lastDebtAmount;
 
+  /// Các khoản tự chọn của lần tạo link trả nợ gần nhất; null = trừ khoản cũ nhất trước.
+  List<DebtChoice>? lastDebtChoices;
+
   @override
-  Future<PayOsLink> createForDebt(double amount) async {
+  Future<PayOsLink> createForDebt(double amount, {List<DebtChoice>? choices}) async {
     calls.add('createDebt:${amount.round()}');
     lastDebtAmount = amount.round();
+    lastDebtChoices = choices;
     if (createError != null) throw createError!;
     final id = 'pay${++_seq}';
     lastPaymentId = id;

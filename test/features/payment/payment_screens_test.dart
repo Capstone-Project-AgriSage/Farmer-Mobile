@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_overview_screen.dart';
+import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/payment/data/pending_payment.dart';
 import 'package:farmer_mobile/features/payment/providers/payment_providers.dart';
 import 'package:farmer_mobile/features/payment/screens/payment_result_screen.dart';
@@ -29,7 +30,8 @@ PendingPayment orderPayment({String id = 'pay1', String? orderId = 'o1'}) => Pen
       expiresAt: DateTime.now().add(const Duration(hours: 1)),
     );
 
-PendingPayment debtPayment({String id = 'pay1'}) => PendingPayment(
+PendingPayment debtPayment({String id = 'pay1', List<DebtChoice> choices = const []}) =>
+    PendingPayment(
       paymentId: id,
       paymentNumber: 'PM-$id',
       context: PaymentContext.debtRepayment,
@@ -37,6 +39,7 @@ PendingPayment debtPayment({String id = 'pay1'}) => PendingPayment(
       checkoutUrl: 'https://pay.payos.vn/web/$id',
       userId: 'u1',
       expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      choices: choices,
     );
 
 /// Vào Trang chủ giả rồi đẩy màn kết quả lên (đúng cách trang payOS làm: pushReplacement).
@@ -121,7 +124,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(h.payments.lastDebtAmount, 500000);
+      expect(h.payments.lastDebtChoices, isNull, reason: 'kiểu cũ: trừ khoản cũ nhất trước');
       expect(find.byKey(const Key('payos_stub')), findsOneWidget);
+    });
+
+    testWidgets('trả theo khoản tự chọn đã huỷ: Thanh toán lại trừ đúng các khoản đó', (tester) async {
+      const choices = [
+        DebtChoice(debtEntryId: 'e1', amount: 300000),
+        DebtChoice(debtEntryId: 'e2', amount: 200000),
+      ];
+      final h = await openResult(tester, debtPayment(choices: choices), PaymentHint.cancelled);
+
+      await tester.tap(find.text('Thanh toán lại'));
+      await tester.pumpAndSettle();
+
+      expect(h.payments.lastDebtAmount, 500000);
+      expect(h.payments.lastDebtChoices, choices);
+      expect(h.container.read(pendingPaymentProvider)?.choices, choices);
     });
 
     testWidgets('thất bại: báo lỗi và cho thanh toán lại', (tester) async {

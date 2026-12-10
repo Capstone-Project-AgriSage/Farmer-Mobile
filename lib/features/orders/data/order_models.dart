@@ -348,6 +348,34 @@ class OrderPayments {
       );
 }
 
+/// Một khoản nợ nông dân tự chọn để trả, với số tiền nguyên đồng trả cho khoản đó.
+class DebtChoice {
+  const DebtChoice({required this.debtEntryId, required this.amount});
+
+  final String debtEntryId;
+  final int amount;
+
+  Map<String, dynamic> toJson() => {'debtEntryId': debtEntryId, 'amount': amount};
+
+  static DebtChoice? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['debtEntryId'];
+    final amount = json['amount'];
+    if (id is! String || id.isEmpty || amount is! num || amount <= 0) return null;
+    return DebtChoice(debtEntryId: id, amount: amount.toInt());
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DebtChoice && other.debtEntryId == debtEntryId && other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(debtEntryId, amount);
+
+  @override
+  String toString() => 'DebtChoice($debtEntryId, $amount)';
+}
+
 /// Link thanh toán payOS vừa tạo.
 class PayOsLink {
   const PayOsLink({

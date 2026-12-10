@@ -26,6 +26,28 @@ final debtEntryProvider = FutureProvider.autoDispose
     .family<DebtEntryDetail, String>(
         (ref, id) => ref.watch(debtRepositoryProvider).entry(id));
 
+/// Lời xin gia hạn mới nhất của một khoản nợ; null = chưa xin lần nào.
+final debtExtensionProvider = FutureProvider.autoDispose
+    .family<DebtExtensionRequest?, String>((ref, id) async {
+  final list = await ref.watch(debtRepositoryProvider).extensionRequests(debtEntryId: id);
+  if (list.isEmpty) return null;
+  return list.reduce((a, b) => b.requestedAt.isAfter(a.requestedAt) ? b : a);
+});
+
+/// Các khoản còn nợ, đến hạn sớm nhất trước: để nông dân tự chọn khoản muốn trả.
+final openDebtEntriesProvider =
+    FutureProvider.autoDispose<List<DebtEntrySummary>>((ref) async {
+  ref.watch(sessionProvider.select((s) => s.user?.id));
+  final page = await ref
+      .watch(debtRepositoryProvider)
+      .entries(size: DebtRepository.choosablePageSize);
+  return page.items.where((e) => !e.isClosed).toList()
+    ..sort((a, b) {
+      final byDue = a.dueDate.compareTo(b.dueDate);
+      return byDue != 0 ? byDue : a.createdAt.compareTo(b.createdAt);
+    });
+});
+
 /// Xem trước phân bổ cho một số tiền nguyên đồng.
 final allocationPreviewProvider = FutureProvider.autoDispose
     .family<AllocationPreview, int>(
@@ -36,6 +58,7 @@ void invalidateDebt(WidgetRef ref) {
   ref
     ..invalidate(debtAccountProvider)
     ..invalidate(upcomingDebtsProvider)
+    ..invalidate(openDebtEntriesProvider)
     ..invalidate(myDebtEntriesProvider)
     ..invalidate(debtRepaymentsProvider);
 }

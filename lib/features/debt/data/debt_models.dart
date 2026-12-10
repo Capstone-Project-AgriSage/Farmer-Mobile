@@ -164,6 +164,61 @@ class DebtTransaction {
       );
 }
 
+/// Lý do xin gia hạn; backend chỉ nhận đúng bốn mã này.
+abstract final class ExtensionReason {
+  static const codes = ['MAT_MUA', 'THIEN_TAI', 'KHO_KHAN', 'KHAC'];
+
+  static String label(String code) => switch (code) {
+        'MAT_MUA' => 'Mất mùa',
+        'THIEN_TAI' => 'Thiên tai',
+        'KHO_KHAN' => 'Gia đình khó khăn',
+        'KHAC' => 'Lý do khác',
+        _ => code,
+      };
+}
+
+/// Lời xin gia hạn một khoản nợ (`DebtExtensionRequestResponse`). Nông dân chỉ xin;
+/// cửa hàng trả lời bằng cách dời hạn (APPROVED) hoặc từ chối kèm lý do (REJECTED).
+class DebtExtensionRequest {
+  const DebtExtensionRequest({
+    required this.id,
+    required this.debtEntryId,
+    required this.reasonCode,
+    required this.note,
+    required this.status,
+    required this.requestedAt,
+    this.decidedAt,
+    this.decisionNote,
+  });
+
+  static const pending = 'PENDING';
+  static const approved = 'APPROVED';
+  static const rejected = 'REJECTED';
+
+  final String id;
+  final String debtEntryId;
+  final String reasonCode;
+  final String note;
+  final String status;
+  final DateTime requestedAt;
+  final DateTime? decidedAt;
+  final String? decisionNote;
+
+  bool get isPending => status == pending;
+  bool get isRejected => status == rejected;
+
+  factory DebtExtensionRequest.fromJson(Map<String, dynamic> json) => DebtExtensionRequest(
+        id: json['id'] as String,
+        debtEntryId: json['debtEntryId'] as String? ?? '',
+        reasonCode: json['reasonCode'] as String? ?? '',
+        note: json['note'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        requestedAt: asDate(json['requestedAt']) ?? DateTime.now(),
+        decidedAt: asDate(json['decidedAt']),
+        decisionNote: json['decisionNote'] as String?,
+      );
+}
+
 /// Việc đã làm trên khoản nợ (khiếu nại, giữ nguyên, đổi hạn...).
 class DebtAction {
   const DebtAction({
@@ -184,6 +239,7 @@ class DebtAction {
         'ADJUST' => 'Cửa hàng điều chỉnh số tiền',
         'CANCEL' => 'Cửa hàng huỷ khoản nợ',
         'CHANGE_DUE_DATE' => 'Cửa hàng đổi hạn trả',
+        'ROLLOVER' => 'Cửa hàng gia hạn sang vụ sau',
         _ => type,
       };
 
