@@ -272,8 +272,12 @@ abstract class PaymentStatus {
 }
 
 abstract class PaymentMethod {
+  /// Giá trị hàng đổi lại dùng để trả cho đơn nhận khi đổi hàng (không phải tiền).
+  static const exchangeCredit = 'EXCHANGE_CREDIT';
+
   static String label(String m) => switch (m) {
         'PAYOS' => 'payOS (VietQR)',
+        exchangeCredit => 'Giá trị hàng đổi lại',
         'CASH' => 'Tiền mặt',
         'BANK_TRANSFER' => 'Chuyển khoản',
         _ => m,

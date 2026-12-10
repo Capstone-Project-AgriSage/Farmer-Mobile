@@ -8,6 +8,8 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
+import '../../orders/data/order_models.dart';
+import '../../orders/providers/order_providers.dart';
 import '../../orders/widgets/order_widgets.dart';
 import '../data/debt_models.dart';
 import '../data/debt_repository.dart';
@@ -227,6 +229,7 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
                     ],
                   ),
                 ),
+                if (d.orderId != null) _DebtBreakdown(orderId: d.orderId!, debtAmount: d.originalAmount),
                 if (d.orderLines.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   SectionCard(
@@ -808,4 +811,54 @@ class _DetailSkeleton extends StatelessWidget {
           ShimmerLoadingWidget(height: 140, borderRadius: 18),
         ],
       );
+}
+
+/// Vì sao số ghi nợ khác tổng đơn: giá trị hàng đổi lại (đơn nhận khi đổi hàng) và tiền đã trả khi mua được trừ trước.
+/// Chỉ hiện khi có phần được trừ; lỗi tải thì im lặng (phần còn lại của màn vẫn dùng được).
+class _DebtBreakdown extends ConsumerWidget {
+  const _DebtBreakdown({required this.orderId, required this.debtAmount});
+
+  final String orderId;
+  final double debtAmount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pay = ref.watch(orderPaymentsProvider(orderId)).valueOrNull;
+    if (pay == null) return const SizedBox.shrink();
+    final paid = [for (final p in pay.payments) if (p.status == PaymentStatus.paid && p.amount > 0) p];
+    if (paid.isEmpty || pay.orderTotal <= debtAmount) return const SizedBox.shrink();
+    final exchange = paid.any((p) => p.method == PaymentMethod.exchangeCredit);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: SectionCard(
+        key: const Key('debt_breakdown'),
+        icon: Icons.receipt_long_outlined,
+        title: 'Vì sao ghi nợ ${formatVnd(debtAmount)}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InfoRow('Tổng đơn hàng', formatVnd(pay.orderTotal)),
+            for (final p in paid)
+              InfoRow(
+                p.method == PaymentMethod.exchangeCredit
+                    ? 'Trừ giá trị hàng bạn đổi lại'
+                    : 'Đã trả khi mua (${PaymentMethod.label(p.method)})',
+                '−${formatVnd(p.amount)}',
+                valueColor: AppColors.statusSuccess,
+              ),
+            InfoRow('Ghi nợ', formatVnd(debtAmount), bold: true),
+            if (exchange) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Đây là hàng bạn nhận khi đổi hàng. Giá trị hàng bạn đổi lại được trừ vào đơn này trước, '
+                'phần còn lại được ghi nợ.',
+                key: const Key('debt_breakdown_exchange'),
+                style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

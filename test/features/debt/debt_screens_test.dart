@@ -307,6 +307,41 @@ void main() {
       expect(find.byKey(const Key('debt_pay')), findsOneWidget);
     });
 
+    testWidgets('đơn nhận khi đổi hàng: nói rõ giá trị hàng đổi lại được trừ trước rồi mới ghi nợ', (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = detailOf('a', original: 270500);
+        h.orders.paymentsByOrder['o-a'] = paymentsOf(
+            total: 313500, paid: 43000, items: [paymentItem('x', method: 'EXCHANGE_CREDIT', amount: 43000)]);
+      });
+      await tester.scrollUntilVisible(find.byKey(const Key('debt_breakdown_exchange')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Vì sao ghi nợ 270.500đ'), findsOneWidget);
+      expect(find.text('313.500đ'), findsWidgets);
+      expect(find.text('Trừ giá trị hàng bạn đổi lại'), findsOneWidget);
+      expect(find.text('−43.000đ'), findsOneWidget);
+      expect(find.textContaining('hàng bạn nhận khi đổi hàng'), findsOneWidget);
+    });
+
+    testWidgets('trả trước một phần khi mua: nêu phần đã trả, không nói về đổi hàng', (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = detailOf('a', original: 1500000);
+        h.orders.paymentsByOrder['o-a'] = paymentsOf(
+            total: 2000000, paid: 500000, items: [paymentItem('c', method: 'CASH', amount: 500000)]);
+      });
+      await tester.scrollUntilVisible(find.byKey(const Key('debt_breakdown')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Đã trả khi mua (Tiền mặt)'), findsOneWidget);
+      expect(find.byKey(const Key('debt_breakdown_exchange')), findsNothing);
+    });
+
+    testWidgets('ghi nợ cả đơn: không có thẻ giải thích', (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = detailOf('a', original: 2000000);
+        h.orders.paymentsByOrder['o-a'] = paymentsOf(total: 2000000);
+      });
+      expect(find.byKey(const Key('debt_breakdown')), findsNothing);
+    });
+
     testWidgets('chưa trả đồng nào: không có thanh tiến độ đã trả', (tester) async {
       await open(tester, '/debt/a', setup: (h) {
         h.debt.details['a'] = detailOf('a', original: 2000000, paid: 0);
