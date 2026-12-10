@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/paged_result.dart';
 import 'package:farmer_mobile/features/returns/data/return_models.dart';
@@ -248,6 +249,7 @@ class FakeReturnRepository extends ReturnRepository {
   Future<ReturnDetail> create({
     required String orderId,
     required List<ReturnLineRequest> lines,
+    XFile? evidencePhoto,
     String? note,
     String collectionMethod = ReturnCollection.storeDropOff,
     String? pickupAddressId,

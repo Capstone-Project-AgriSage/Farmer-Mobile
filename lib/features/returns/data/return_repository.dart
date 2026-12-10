@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_call.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/json_utils.dart';
@@ -15,6 +17,29 @@ class ReturnRepository {
 
   static const pageSize = 20;
   static const maxTextLength = 1000;
+  static const maxEvidenceBytes = 5 * 1024 * 1024;
+
+  /// Uploads the required photo before creating the request. The backend accepts only
+  /// JPEG, PNG and WebP files and returns a URL bound to its proof-photo storage.
+  Future<String> uploadEvidence(XFile photo) => apiCall(
+        () async {
+          final res = await _dio.post<Map<String, dynamic>>(
+            '/api/files/return-evidence',
+            data: FormData.fromMap({
+              'file': await MultipartFile.fromFile(photo.path, filename: photo.name),
+            }),
+            options: Options(
+              sendTimeout: AppConfig.uploadTimeout,
+              receiveTimeout: AppConfig.uploadTimeout,
+            ),
+          );
+          return res.data!['url'] as String;
+        },
+        messages: {413: 'Ảnh quá lớn (tối đa 5 MB).'},
+        map: (e) => e.statusCode == 400
+            ? e.withMessage('Ảnh chưa hợp lệ. Chỉ nhận ảnh JPEG, PNG hoặc WebP, tối đa 5 MB.')
+            : e,
+      );
 
   /// Những món của đơn còn có thể trả.
   Future<Returnable> returnable(String orderId) => apiCall(
@@ -30,6 +55,7 @@ class ReturnRepository {
   Future<ReturnDetail> create({
     required String orderId,
     required List<ReturnLineRequest> lines,
+    XFile? evidencePhoto,
     String? note,
     // FLOW_4 §6: cửa hàng cử nhân viên đến lấy tại [pickupAddressId] (một địa chỉ trong sổ địa chỉ của bác),
     // hoặc bác tự mang đến (STORE_DROP_OFF, không có địa chỉ).
@@ -39,12 +65,14 @@ class ReturnRepository {
       apiCall(
         () async {
           final n = note?.trim();
+          final evidenceImageUrl = evidencePhoto == null ? null : await uploadEvidence(evidencePhoto);
           final res = await _dio.post<Map<String, dynamic>>(
             '/api/me/returns',
             data: {
               'orderId': orderId,
               'items': [for (final l in lines) l.toJson()],
               if (n != null && n.isNotEmpty) 'note': n,
+              if (evidenceImageUrl != null) 'evidenceImageUrl': evidenceImageUrl,
               'collectionMethod': collectionMethod,
               if (collectionMethod == ReturnCollection.staffPickup) 'pickupAddressId': pickupAddressId,
             },

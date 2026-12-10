@@ -538,6 +538,7 @@ class ReturnDetail {
     this.cancelReason,
     this.reasonSummary,
     this.note,
+    this.evidenceImageUrl,
     this.collection = const ReturnCollection(),
   });
 
@@ -555,6 +556,7 @@ class ReturnDetail {
   final String? cancelReason;
   final String? reasonSummary;
   final String? note;
+  final String? evidenceImageUrl;
 
   /// Tổng giá trị hàng trả.
   final double totalReturnAmount;
@@ -592,6 +594,7 @@ class ReturnDetail {
         cancelReason: json['cancelReason'] as String?,
         reasonSummary: json['reasonSummary'] as String?,
         note: json['note'] as String?,
+        evidenceImageUrl: json['evidenceImageUrl'] as String?,
         totalReturnAmount: asDoubleOr0(json['totalReturnAmount']),
         totalDebtAdjustment: asDoubleOr0(json['totalDebtAdjustment']),
         totalRefundAmount: asDoubleOr0(json['totalRefundAmount']),

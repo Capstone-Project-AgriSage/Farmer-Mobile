@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
@@ -32,6 +35,7 @@ class ReturnRequestScreen extends ConsumerStatefulWidget {
 
 class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
   final _note = TextEditingController();
+  final _imagePicker = ImagePicker();
   // FLOW_4 §6: mặc định cửa hàng cử nhân viên đến lấy; bác có thể chọn tự mang đến.
   String _method = ReturnCollection.staffPickup;
   // Địa chỉ bác chọn; null = địa chỉ mặc định trong sổ địa chỉ.
@@ -40,6 +44,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
   final Map<String, String?> _reasons = {};
   bool _submitting = false;
   bool _showReasonErrors = false;
+  XFile? _evidencePhoto;
+  bool _showEvidenceError = false;
   String? _error;
 
   @override
@@ -60,6 +66,13 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
     if (picked.any((s) => s.reasonCode.isEmpty)) {
       setState(() {
         _showReasonErrors = true;
+        _error = null;
+      });
+      return;
+    }
+    if (_evidencePhoto == null) {
+      setState(() {
+        _showEvidenceError = true;
         _error = null;
       });
       return;
@@ -89,6 +102,7 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
       final created = await ref.read(returnRepositoryProvider).create(
             orderId: widget.orderId,
             lines: lines,
+            evidencePhoto: _evidencePhoto!,
             note: _note.text,
             collectionMethod: _method,
             pickupAddressId: pickupAddress,
@@ -111,6 +125,30 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
       });
       // Số liệu có thể đã đổi (vừa có yêu cầu khác): tải lại.
       if (e.statusCode == 422) ref.invalidate(returnableProvider(widget.orderId));
+    }
+  }
+
+  Future<void> _pickEvidence(ImageSource source) async {
+    try {
+      final photo = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (photo == null || !mounted) return;
+      final size = await photo.length();
+      if (size <= 0 || size > ReturnRepository.maxEvidenceBytes) {
+        setState(() => _error = 'Ảnh cần nhỏ hơn hoặc bằng 5 MB. Vui lòng chọn ảnh khác.');
+        return;
+      }
+      setState(() {
+        _evidencePhoto = photo;
+        _showEvidenceError = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Không mở được máy ảnh hoặc thư viện. Vui lòng thử lại.');
     }
   }
 
@@ -214,6 +252,15 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                 onAddress: (id) => setState(() => _pickupAddressId = id),
               ),
               const SizedBox(height: 12),
+              _EvidencePhotoField(
+                photo: _evidencePhoto,
+                enabled: !_submitting,
+                showError: _showEvidenceError,
+                onCamera: () => _pickEvidence(ImageSource.camera),
+                onGallery: () => _pickEvidence(ImageSource.gallery),
+                onRemove: () => setState(() => _evidencePhoto = null),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 key: const Key('ret_note'),
                 controller: _note,
@@ -288,6 +335,43 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
     );
   }
 }
+
+class _EvidencePhotoField extends StatelessWidget {
+  const _EvidencePhotoField({required this.photo, required this.enabled, required this.showError, required this.onCamera, required this.onGallery, required this.onRemove});
+
+  final XFile? photo;
+  final bool enabled;
+  final bool showError;
+  final VoidCallback onCamera;
+  final VoidCallback onGallery;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: showError ? AppColors.statusError : AppColors.borderSubtle),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Ảnh tình trạng hàng trả *', style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text('Chụp rõ sản phẩm, lỗi hoặc hư hỏng để cửa hàng xem trước khi duyệt.', style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+          if (photo != null) ...[
+            const SizedBox(height: 10),
+            ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(photo!.path), height: 140, width: 140, fit: BoxFit.cover)),
+            TextButton.icon(onPressed: enabled ? onRemove : null, icon: const Icon(Icons.close), label: const Text('Bỏ ảnh')),
+          ] else ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, children: [
+              OutlinedButton.icon(key: const Key('ret_evidence_camera'), onPressed: enabled ? onCamera : null, icon: const Icon(Icons.photo_camera_outlined), label: const Text('Chụp ảnh')),
+              OutlinedButton.icon(key: const Key('ret_evidence_gallery'), onPressed: enabled ? onGallery : null, icon: const Icon(Icons.photo_library_outlined), label: const Text('Chọn từ máy')),
+            ]),
+          ],
+          if (showError) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Vui lòng chụp hoặc chọn ảnh tình trạng hàng.', style: AppTextStyles.caption.copyWith(color: AppColors.statusError))),
+        ]),
+      );
 
 class _ItemCard extends StatelessWidget {
   const _ItemCard({
