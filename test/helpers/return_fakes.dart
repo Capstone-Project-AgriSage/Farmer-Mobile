@@ -223,6 +223,7 @@ class FakeReturnRepository extends ReturnRepository {
   Object? getError;
   Object? cancelError;
   Future<void>? createGate;
+  XFile? lastEvidencePhoto;
 
   ({
     String orderId,
@@ -255,6 +256,7 @@ class FakeReturnRepository extends ReturnRepository {
     String? pickupAddressId,
   }) async {
     calls.add('create');
+    lastEvidencePhoto = evidencePhoto;
     lastCreate = (
       orderId: orderId,
       lines: lines,
