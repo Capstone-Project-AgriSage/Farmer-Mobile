@@ -15,7 +15,7 @@ final debtAccountProvider = FutureProvider.autoDispose<DebtAccount?>((ref) {
 final hasOverdueDebtProvider = Provider.autoDispose<bool>(
     (ref) => ref.watch(debtAccountProvider).valueOrNull?.hasOverdue ?? false);
 
-/// Vài khoản nợ chưa trả sắp đến hạn nhất (màn tổng quan).
+/// Vài khoản nợ chưa trả mới phát sinh nhất (màn tổng quan).
 final upcomingDebtsProvider =
     FutureProvider.autoDispose<List<DebtEntrySummary>>((ref) {
   ref.watch(sessionProvider.select((s) => s.user?.id));

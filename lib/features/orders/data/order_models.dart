@@ -551,6 +551,7 @@ class CreditSummary {
     required this.creditLimit,
     required this.availableCredit,
     required this.outstanding,
+    this.reserved = 0,
     this.paymentTermDays,
   });
 
@@ -558,6 +559,10 @@ class CreditSummary {
   final double creditLimit;
   final double availableCredit;
   final double outstanding;
+
+  /// Hạn mức đang giữ cho đơn mua chịu đã xác nhận nhưng chưa giao
+  /// (hạn mức − đang nợ − đang giữ = còn khả dụng).
+  final double reserved;
   final int? paymentTermDays;
 
   bool get isActive => status == 'ACTIVE';
@@ -567,6 +572,7 @@ class CreditSummary {
         creditLimit: asDoubleOr0(json['creditLimit']),
         availableCredit: asDoubleOr0(json['availableCredit']),
         outstanding: asDoubleOr0(json['outstandingReceivable']),
+        reserved: asDoubleOr0(json['reservedCredit']),
         paymentTermDays: asInt(json['paymentTermDays']),
       );
 }

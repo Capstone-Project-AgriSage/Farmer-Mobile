@@ -48,29 +48,22 @@ class DebtRepository {
             'page': page,
             'pageSize': size,
             if (overdue) 'overdueOnly': true else 'status': status,
-            // Khoản chưa trả: đến hạn sớm nhất lên đầu (đúng thứ tự sẽ được trừ nợ).
-            // Khoản đã đóng/tất cả: mới nhất lên đầu (mặc định của backend).
-            if (_dueFirst(status)) 'sortBy': 'DueDate',
-            if (_dueFirst(status)) 'descending': false,
+            // Mọi bộ lọc: khoản mới phát sinh lên đầu, để bác thấy ngay khoản vừa mua.
+            'sortBy': 'CreatedAt',
+            'descending': true,
           }),
         );
         return PagedResult.fromJson(res.data!, DebtEntrySummary.fromJson);
       });
 
-  static bool _dueFirst(String? status) =>
-      status == DebtStatus.overdueFilter ||
-      status == DebtStatus.open ||
-      status == DebtStatus.partiallyPaid ||
-      status == DebtStatus.disputed;
-
-  /// Vài khoản nợ chưa trả sắp đến hạn nhất, cho màn tổng quan.
+  /// Vài khoản nợ chưa trả mới phát sinh nhất, cho màn tổng quan.
   Future<List<DebtEntrySummary>> upcoming({int limit = 5}) async {
     final pages = await Future.wait([
       for (final s in [DebtStatus.open, DebtStatus.partiallyPaid, DebtStatus.disputed])
         entries(size: limit, status: s),
     ]);
     final all = [for (final p in pages) ...p.items]
-      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return all.take(limit).toList();
   }
 

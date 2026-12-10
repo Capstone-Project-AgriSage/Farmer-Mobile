@@ -353,12 +353,14 @@ class FakeCreditRepository extends CreditRepository {
   }
 }
 
-CreditSummary creditOf({double available = 5000000, String status = 'ACTIVE', int? term = 30}) =>
+CreditSummary creditOf(
+        {double available = 5000000, String status = 'ACTIVE', int? term = 30, double reserved = 0}) =>
     CreditSummary(
       status: status,
       creditLimit: 10000000,
       availableCredit: available,
-      outstanding: 10000000 - available,
+      outstanding: 10000000 - available - reserved,
+      reserved: reserved,
       paymentTermDays: term,
     );
 

@@ -4,6 +4,7 @@ import 'package:farmer_mobile/features/debt/screens/debt_detail_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_history_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_list_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_repay_screen.dart';
+import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/payment/providers/payment_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +72,37 @@ void main() {
       expect(find.byKey(const Key('debt_overdue_banner')), findsNothing);
       expect(find.byKey(const Key('debt_repay')), findsOneWidget);
       expect(find.text('CN-a'), findsOneWidget);
+      expect(find.byKey(const Key('credit_reserved')), findsNothing,
+          reason: 'không giữ gì thì không hiện dòng đang giữ');
+    });
+
+    testWidgets('có đơn mua chịu chưa giao: hiện số đang giữ và thanh tính cả phần giữ', (tester) async {
+      await open(tester, '/debt', setup: (h) {
+        h.credit.credit = creditOf(available: 6600000, reserved: 400000);
+        h.debt.account0 = accountOf(balance: 3000000, open: 1);
+        seed(h, [entryOf('a', due: DateTime(2026, 10, 25))]);
+      });
+
+      expect(find.byKey(const Key('credit_reserved')), findsOneWidget);
+      expect(find.text('Đang giữ cho đơn mua chịu chưa giao'), findsOneWidget);
+      expect(textOf(tester, 'credit_reserved_amount'), '400.000đ');
+      expect(textOf(tester, 'credit_owing'), '3.000.000đ');
+      expect(textOf(tester, 'credit_available'), '6.600.000đ');
+      final usage = tester.widget<LinearProgressIndicator>(
+          find.descendant(of: find.byKey(const Key('credit_usage')), matching: find.byType(LinearProgressIndicator)));
+      expect(usage.value, closeTo(0.34, 0.001), reason: '(đang nợ + đang giữ) / hạn mức');
+    });
+
+    test('đọc reservedCredit từ API', () {
+      final c = CreditSummary.fromJson({
+        'status': 'ACTIVE',
+        'creditLimit': 20000000,
+        'availableCredit': 13055000,
+        'outstandingReceivable': 6600000,
+        'reservedCredit': 345000,
+      });
+      expect(c.reserved, 345000);
+      expect(CreditSummary.fromJson({'status': 'ACTIVE'}).reserved, 0);
     });
 
     testWidgets('có nợ quá hạn: banner đỏ với số tiền quá hạn', (tester) async {

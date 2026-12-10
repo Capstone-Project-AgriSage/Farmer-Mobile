@@ -96,12 +96,13 @@ void main() {
       final r = await repo.entries();
 
       expect(adapter.requests.single.path, '/api/me/debt-entries');
-      expect(adapter.requests.single.queryParameters, {'page': 1, 'pageSize': 20});
+      expect(adapter.requests.single.queryParameters,
+          {'page': 1, 'pageSize': 20, 'sortBy': 'CreatedAt', 'descending': true});
       expect(r.items.single.entryNumber, 'CN-a');
       expect(r.items.single.dueDate, DateTime(2026, 10, 30));
     });
 
-    test('lọc trạng thái: gửi status + xếp theo hạn trả tăng dần', () async {
+    test('lọc trạng thái: gửi status + khoản mới phát sinh lên đầu', () async {
       use((o) => jsonBody(200, pageOf([])));
       await repo.entries(status: DebtStatus.open, page: 2);
 
@@ -109,28 +110,30 @@ void main() {
         'page': 2,
         'pageSize': 20,
         'status': 'OPEN',
-        'sortBy': 'DueDate',
-        'descending': false,
+        'sortBy': 'CreatedAt',
+        'descending': true,
       });
     });
 
-    test('lọc Quá hạn: dùng overdueOnly, KHÔNG gửi status giả', () async {
+    test('lọc Quá hạn: dùng overdueOnly, KHÔNG gửi status giả, mới nhất trước', () async {
       use((o) => jsonBody(200, pageOf([])));
       await repo.entries(status: DebtStatus.overdueFilter);
 
       final q = adapter.requests.single.queryParameters;
       expect(q['overdueOnly'], true);
       expect(q.containsKey('status'), isFalse);
-      expect(q['sortBy'], 'DueDate');
+      expect(q['sortBy'], 'CreatedAt');
+      expect(q['descending'], true);
     });
 
-    test('lọc Đã thanh toán: mới nhất trước (không ép DueDate)', () async {
+    test('lọc Đã thanh toán: mới nhất trước', () async {
       use((o) => jsonBody(200, pageOf([])));
       await repo.entries(status: DebtStatus.paid);
 
       final q = adapter.requests.single.queryParameters;
       expect(q['status'], 'PAID');
-      expect(q.containsKey('sortBy'), isFalse);
+      expect(q['sortBy'], 'CreatedAt');
+      expect(q['descending'], true);
     });
 
     test('isClosed: PAID / CANCELLED / hết nợ', () {
@@ -141,18 +144,24 @@ void main() {
       expect(DebtEntrySummary.fromJson(itemJson('a', status: 'DISPUTED')).isClosed, isFalse);
     });
 
-    test('upcoming: gộp 3 trạng thái chưa trả, sắp theo hạn, cắt đúng số lượng', () async {
+    test('upcoming: gộp 3 trạng thái chưa trả, khoản mới phát sinh lên đầu, cắt đúng số lượng', () async {
       use((o) {
         final status = o.queryParameters['status'];
-        final due = {'OPEN': '2026-11-03', 'PARTIALLY_PAID': '2026-10-01', 'DISPUTED': '2026-10-15'}[status]!;
+        final created = {
+          'OPEN': '2026-12-10T02:00:00Z',
+          'PARTIALLY_PAID': '2026-10-01T02:00:00Z',
+          'DISPUTED': '2026-11-15T02:00:00Z',
+        }[status]!;
+        // Khoản mới nhất lại có hạn trả muộn nhất: vẫn phải đứng đầu.
+        final due = {'OPEN': '2027-04-14', 'PARTIALLY_PAID': '2026-12-20', 'DISPUTED': '2027-01-10'}[status]!;
         return jsonBody(200, pageOf([
-          {...itemJson('x-$status', status: status as String), 'dueDate': due},
+          {...itemJson('x-$status', status: status as String), 'createdAt': created, 'dueDate': due},
         ]));
       });
 
       final r = await repo.upcoming(limit: 2);
       expect(adapter.requests.length, 3);
-      expect(r.map((e) => e.id), ['x-PARTIALLY_PAID', 'x-DISPUTED']);
+      expect(r.map((e) => e.id), ['x-OPEN', 'x-DISPUTED']);
     });
   });
 
