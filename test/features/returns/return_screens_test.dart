@@ -10,7 +10,8 @@ import '../../helpers/profile_fakes.dart';
 import '../../helpers/return_fakes.dart';
 
 const _net = ApiException(
-    kind: ApiErrorKind.network, message: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.');
+    kind: ApiErrorKind.network,
+    message: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.');
 
 Future<AppHarness> open(WidgetTester tester, String route,
     {void Function(AppHarness)? setup}) async {
@@ -31,6 +32,11 @@ Future<void> choose(WidgetTester tester, String key, String text) async {
   await tester.pumpAndSettle();
   await tester.tap(find.text(text).last);
   await tester.pumpAndSettle();
+  if (key.startsWith('ret_reason_')) {
+    await tester.ensureVisible(find.byKey(const Key('ret_evidence_gallery')));
+    await tester.tap(find.byKey(const Key('ret_evidence_gallery')));
+    await tester.pumpAndSettle();
+  }
 }
 
 String textOf(WidgetTester tester, String key) =>
@@ -39,16 +45,24 @@ String textOf(WidgetTester tester, String key) =>
 void main() {
   unexpectedErrorTests();
   group('Lối vào từ chi tiết đơn', () {
-    testWidgets('đơn đã giao xong: có nút Yêu cầu trả hàng, bấm mở màn tạo yêu cầu', (tester) async {
+    testWidgets(
+        'đơn đã giao xong: có nút Yêu cầu trả hàng, bấm mở màn tạo yêu cầu',
+        (tester) async {
       await open(tester, '/orders/o1');
-      await tester.scrollUntilVisible(find.byKey(const Key('order_return')), 300,
+      await tester.scrollUntilVisible(
+          find.byKey(const Key('order_return')), 300,
           scrollable: find.byType(Scrollable).first);
       await tester.tap(find.byKey(const Key('order_return')));
       await tester.pumpAndSettle();
       expect(find.byType(ReturnRequestScreen), findsOneWidget);
     });
 
-    for (final s in ['PENDING_CONFIRMATION', 'CANCELLED', 'CONFIRMED', 'PREPARING']) {
+    for (final s in [
+      'PENDING_CONFIRMATION',
+      'CANCELLED',
+      'CONFIRMED',
+      'PREPARING'
+    ]) {
       testWidgets('đơn $s: KHÔNG có nút trả hàng', (tester) async {
         await open(tester, '/orders/o1', setup: (h) {
           h.orders.orders['o1'] = orderOf(id: 'o1', status: s);
@@ -59,27 +73,51 @@ void main() {
 
     testWidgets('đã giao một phần: có nút trả hàng', (tester) async {
       await open(tester, '/orders/o1', setup: (h) {
-        h.orders.orders['o1'] = orderOf(id: 'o1', status: 'PARTIALLY_FULFILLED');
+        h.orders.orders['o1'] =
+            orderOf(id: 'o1', status: 'PARTIALLY_FULFILLED');
       });
-      await tester.scrollUntilVisible(find.byKey(const Key('order_return')), 300,
+      await tester.scrollUntilVisible(
+          find.byKey(const Key('order_return')), 300,
           scrollable: find.byType(Scrollable).first);
       expect(find.byKey(const Key('order_return')), findsOneWidget);
     });
   });
 
   group('Tạo yêu cầu trả hàng', () {
-    testWidgets('chỉ hiện món còn trả được; tên quy cách lấy từ đơn; nút khoá khi chưa chọn',
+    testWidgets('thiếu ảnh: nhắc chọn ảnh và không gọi API', (tester) async {
+      final h = await open(tester, '/orders/o1/return',
+          setup: (h) => h.photos.next = null);
+      await tester.tap(find.byKey(const Key('ret_plus_oi1')));
+      await tester.pump();
+      await choose(tester, 'ret_reason_oi1', 'Giao sai sản phẩm');
+      await tester.tap(find.byKey(const Key('ret_submit')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+          find.text('Vui lòng chụp hoặc chọn ảnh tình trạng hàng.'));
+      expect(find.text('Vui lòng chụp hoặc chọn ảnh tình trạng hàng.'),
+          findsOneWidget);
+      expect(h.returns.lastCreate, isNull);
+    });
+    testWidgets(
+        'chỉ hiện món còn trả được; tên quy cách lấy từ đơn; nút khoá khi chưa chọn',
         (tester) async {
       await open(tester, '/orders/o1/return');
 
       expect(find.text('Lúa giống ST25'), findsOneWidget);
       expect(find.text('Phân NPK'), findsNothing, reason: 'đã trả hết');
-      expect(find.textContaining('Đã nhận 2 Bao 25 kg · có thể trả 2 Bao 25 kg'), findsOneWidget);
+      expect(
+          find.textContaining('Đã nhận 2 Bao 25 kg · có thể trả 2 Bao 25 kg'),
+          findsOneWidget);
       expect(find.byKey(const Key('ret_reason_oi1')), findsNothing);
-      expect(tester.widget<ElevatedButton>(find.byKey(const Key('ret_submit'))).onPressed, isNull);
+      expect(
+          tester
+              .widget<ElevatedButton>(find.byKey(const Key('ret_submit')))
+              .onPressed,
+          isNull);
     });
 
-    testWidgets('+/− chặn ở 0 và số tối đa; hiện lý do + tổng tiền ước tính', (tester) async {
+    testWidgets('+/− chặn ở 0 và số tối đa; hiện lý do + tổng tiền ước tính',
+        (tester) async {
       await open(tester, '/orders/o1/return');
       IconButton btn(String k) => tester.widget<IconButton>(find.byKey(Key(k)));
 
@@ -113,25 +151,32 @@ void main() {
       expect(h.returns.lastCreate, isNull);
     });
 
-    testWidgets('gửi thành công: chia 2 lô đúng, kèm ghi chú, mở chi tiết yêu cầu mới', (tester) async {
+    testWidgets(
+        'gửi thành công: chia 2 lô đúng, kèm ghi chú, mở chi tiết yêu cầu mới',
+        (tester) async {
       final h = await open(tester, '/orders/o1/return');
       await tester.tap(find.byKey(const Key('ret_plus_oi1')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('ret_plus_oi1')));
       await tester.pump();
       await choose(tester, 'ret_reason_oi1', 'Sản phẩm bị hư hỏng');
-      await tester.enterText(find.byKey(const Key('ret_note')), '  Bao bị rách  ');
+      await tester.enterText(
+          find.byKey(const Key('ret_note')), '  Bao bị rách  ');
       await tester.ensureVisible(find.byKey(const Key('ret_submit')));
       await tester.tap(find.byKey(const Key('ret_submit')));
       await tester.pumpAndSettle();
 
       final c = h.returns.lastCreate!;
+      expect(h.returns.lastEvidencePhoto?.path, 'leaf.jpg');
       expect(c.orderId, 'o1');
       expect(c.note, '  Bao bị rách  ');
-      expect(c.lines.map((l) => (l.deliveryItemLotAllocationId, l.baseQuantity, l.reasonCode)), [
-        ('al0', 30, 'DAMAGED_PRODUCT'),
-        ('al1', 20, 'DAMAGED_PRODUCT'),
-      ]);
+      expect(
+          c.lines.map((l) =>
+              (l.deliveryItemLotAllocationId, l.baseQuantity, l.reasonCode)),
+          [
+            ('al0', 30, 'DAMAGED_PRODUCT'),
+            ('al1', 20, 'DAMAGED_PRODUCT'),
+          ]);
       expect(find.byType(ReturnDetailScreen), findsOneWidget);
       expect(find.text('Chờ cửa hàng duyệt'), findsWidgets);
       expect(find.textContaining('Đã gửi yêu cầu trả hàng'), findsOneWidget);
@@ -139,7 +184,8 @@ void main() {
 
     testWidgets('đang gửi: nút khoá, không gửi đúp', (tester) async {
       final gate = gate0();
-      final h = await open(tester, '/orders/o1/return', setup: (h) => h.returns.createGate = gate.future);
+      final h = await open(tester, '/orders/o1/return',
+          setup: (h) => h.returns.createGate = gate.future);
       await tester.tap(find.byKey(const Key('ret_plus_oi1')));
       await tester.pump();
       await choose(tester, 'ret_reason_oi1', 'Giao sai sản phẩm');
@@ -147,18 +193,25 @@ void main() {
       await tester.tap(find.byKey(const Key('ret_submit')));
       await tester.pump();
 
-      expect(tester.widget<ElevatedButton>(find.byKey(const Key('ret_submit'))).onPressed, isNull);
+      expect(
+          tester
+              .widget<ElevatedButton>(find.byKey(const Key('ret_submit')))
+              .onPressed,
+          isNull);
       expect(h.returns.calls.where((c) => c == 'create').length, 1);
       gate.complete();
       await tester.pumpAndSettle();
     });
 
-    testWidgets('server từ chối (422): hiện lỗi, tải lại số liệu, vẫn gửi lại được', (tester) async {
+    testWidgets(
+        'server từ chối (422): hiện lỗi, tải lại số liệu, vẫn gửi lại được',
+        (tester) async {
       final h = await open(tester, '/orders/o1/return', setup: (h) {
         h.returns.createError = const ApiException(
             kind: ApiErrorKind.businessRule,
             statusCode: 422,
-            message: 'Số lượng trả vượt quá số lượng có thể trả. Vui lòng tải lại và chọn lại.');
+            message:
+                'Số lượng trả vượt quá số lượng có thể trả. Vui lòng tải lại và chọn lại.');
       });
       await tester.tap(find.byKey(const Key('ret_plus_oi1')));
       await tester.pump();
@@ -168,8 +221,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('ret_error')), findsOneWidget);
-      expect(find.textContaining('vượt quá số lượng có thể trả'), findsOneWidget);
-      expect(h.returns.calls.where((c) => c == 'returnable:o1').length, 2, reason: 'đã tải lại');
+      expect(
+          find.textContaining('vượt quá số lượng có thể trả'), findsOneWidget);
+      expect(h.returns.calls.where((c) => c == 'returnable:o1').length, 2,
+          reason: 'đã tải lại');
       expect(find.byType(ReturnRequestScreen), findsOneWidget);
     });
 
@@ -177,11 +232,13 @@ void main() {
       await open(tester, '/orders/o1/return', setup: (h) {
         h.returns.returnables['o1'] = returnableOf(fulfilled: 50, returned: 50);
       });
-      expect(find.textContaining('chưa có hàng nào có thể trả'), findsOneWidget);
+      expect(
+          find.textContaining('chưa có hàng nào có thể trả'), findsOneWidget);
       expect(find.byKey(const Key('ret_submit')), findsNothing);
     });
 
-    testWidgets('chỉ còn phần lẻ: giải thích, không có nút +/−', (tester) async {
+    testWidgets('chỉ còn phần lẻ: giải thích, không có nút +/−',
+        (tester) async {
       await open(tester, '/orders/o1/return', setup: (h) {
         h.returns.returnables['o1'] = returnableOf(fulfilled: 50, returned: 40);
       });
@@ -190,7 +247,8 @@ void main() {
     });
 
     testWidgets('lỗi mạng: Thử lại', (tester) async {
-      final h = await open(tester, '/orders/o1/return', setup: (h) => h.returns.returnableError = _net);
+      final h = await open(tester, '/orders/o1/return',
+          setup: (h) => h.returns.returnableError = _net);
       expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
       h.returns.returnableError = null;
       await tester.tap(find.text('Thử lại'));
@@ -200,7 +258,8 @@ void main() {
   });
 
   group('Danh sách yêu cầu trả hàng', () {
-    testWidgets('hiện số phiếu, trạng thái, đơn, giá trị; bấm mở chi tiết', (tester) async {
+    testWidgets('hiện số phiếu, trạng thái, đơn, giá trị; bấm mở chi tiết',
+        (tester) async {
       await open(tester, '/returns', setup: (h) {
         h.returns.list0 = [
           returnSummaryOf('a', status: 'APPROVED', total: 780000),
@@ -221,11 +280,13 @@ void main() {
 
     testWidgets('trống: hướng dẫn cách trả hàng', (tester) async {
       await open(tester, '/returns');
-      expect(find.textContaining('Bạn chưa có yêu cầu trả hàng nào'), findsOneWidget);
+      expect(find.textContaining('Bạn chưa có yêu cầu trả hàng nào'),
+          findsOneWidget);
     });
 
     testWidgets('lỗi mạng: Thử lại', (tester) async {
-      final h = await open(tester, '/returns', setup: (h) => h.returns.listError = _net);
+      final h = await open(tester, '/returns',
+          setup: (h) => h.returns.listError = _net);
       expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
       h.returns.listError = null;
       h.returns.list0 = [returnSummaryOf('a')];
@@ -249,7 +310,9 @@ void main() {
   });
 
   group('Chi tiết yêu cầu trả hàng', () {
-    testWidgets('chờ duyệt: trạng thái, gợi ý, tên hàng + số lượng theo bao, nút huỷ', (tester) async {
+    testWidgets(
+        'chờ duyệt: trạng thái, gợi ý, tên hàng + số lượng theo bao, nút huỷ',
+        (tester) async {
       await open(tester, '/returns/r1', setup: (h) {
         h.returns.details['r1'] = returnOf('r1', note: 'Bao bị rách');
       });
@@ -268,7 +331,8 @@ void main() {
       expect(find.text('Cửa hàng duyệt'), findsOneWidget);
     });
 
-    testWidgets('đã duyệt: hướng dẫn mang hàng về, KHÔNG còn nút huỷ', (tester) async {
+    testWidgets('đã duyệt: hướng dẫn mang hàng về, KHÔNG còn nút huỷ',
+        (tester) async {
       await open(tester, '/returns/r1', setup: (h) {
         h.returns.details['r1'] = returnOf('r1', status: 'APPROVED');
       });
@@ -276,7 +340,8 @@ void main() {
       expect(find.byKey(const Key('return_cancel')), findsNothing);
     });
 
-    testWidgets('hoàn tất: kết quả kiểm tra, trừ công nợ, hoàn tiền', (tester) async {
+    testWidgets('hoàn tất: kết quả kiểm tra, trừ công nợ, hoàn tiền',
+        (tester) async {
       await open(tester, '/returns/r1', setup: (h) {
         h.returns.details['r1'] = returnOf('r1',
             status: 'COMPLETED',
@@ -297,7 +362,8 @@ void main() {
             ]);
       });
 
-      expect(textOf(tester, 'item_condition_ri1'), 'Kết quả kiểm tra: Còn bán được');
+      expect(textOf(tester, 'item_condition_ri1'),
+          'Kết quả kiểm tra: Còn bán được');
       expect(find.text('"Bao rách nhẹ"'), findsOneWidget);
       expect(textOf(tester, 'return_total'), '800.000đ');
       expect(textOf(tester, 'return_debt'), '500.000đ');
@@ -305,12 +371,15 @@ void main() {
       expect(find.text('Chuyển khoản · Đã hoàn tiền'), findsOneWidget);
       expect(find.text('Mã tham chiếu: FT123'), findsOneWidget);
       expect(find.byKey(const Key('return_cancel')), findsNothing);
-      expect(find.textContaining('Số tiền hoàn chính thức được tính sau'), findsNothing);
+      expect(find.textContaining('Số tiền hoàn chính thức được tính sau'),
+          findsNothing);
     });
 
-    testWidgets('không có công nợ bị trừ thì ẩn dòng "Trừ vào công nợ"', (tester) async {
+    testWidgets('không có công nợ bị trừ thì ẩn dòng "Trừ vào công nợ"',
+        (tester) async {
       await open(tester, '/returns/r1', setup: (h) {
-        h.returns.details['r1'] = returnOf('r1', status: 'INSPECTED', refund: 780000);
+        h.returns.details['r1'] =
+            returnOf('r1', status: 'INSPECTED', refund: 780000);
       });
       expect(find.byKey(const Key('return_debt')), findsNothing);
       expect(textOf(tester, 'return_refund'), '780.000đ');
@@ -322,21 +391,25 @@ void main() {
       });
       expect(textOf(tester, 'return_status'), 'Bị từ chối');
       expect(find.text('Cửa hàng từ chối'), findsOneWidget);
-      expect(find.byKey(const Key('return_refund')), findsNothing, reason: 'không có tiền hoàn');
+      expect(find.byKey(const Key('return_refund')), findsNothing,
+          reason: 'không có tiền hoàn');
       expect(find.text('Hoàn tất'), findsNothing);
       expect(find.byKey(const Key('return_cancel')), findsNothing);
     });
 
     testWidgets('khiếu nại huỷ: hiện lý do huỷ', (tester) async {
       await open(tester, '/returns/r1', setup: (h) {
-        h.returns.details['r1'] = returnOf('r1', status: 'CANCELLED', cancelReason: 'Đổi ý');
+        h.returns.details['r1'] =
+            returnOf('r1', status: 'CANCELLED', cancelReason: 'Đổi ý');
       });
       expect(find.text('Đã huỷ yêu cầu'), findsOneWidget);
       expect(find.text('Lý do huỷ: Đổi ý'), findsOneWidget);
     });
 
-    testWidgets('huỷ: bỏ trống lý do thì báo lỗi, không gọi API', (tester) async {
-      final h = await open(tester, '/returns/r1', setup: (h) => h.returns.details['r1'] = returnOf('r1'));
+    testWidgets('huỷ: bỏ trống lý do thì báo lỗi, không gọi API',
+        (tester) async {
+      final h = await open(tester, '/returns/r1',
+          setup: (h) => h.returns.details['r1'] = returnOf('r1'));
       await tester.tap(find.byKey(const Key('return_cancel')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('return_cancel_submit')));
@@ -345,11 +418,15 @@ void main() {
       expect(h.returns.lastCancel, isNull);
     });
 
-    testWidgets('huỷ thành công: gọi API với lý do, trạng thái đổi, hết nút huỷ', (tester) async {
-      final h = await open(tester, '/returns/r1', setup: (h) => h.returns.details['r1'] = returnOf('r1'));
+    testWidgets(
+        'huỷ thành công: gọi API với lý do, trạng thái đổi, hết nút huỷ',
+        (tester) async {
+      final h = await open(tester, '/returns/r1',
+          setup: (h) => h.returns.details['r1'] = returnOf('r1'));
       await tester.tap(find.byKey(const Key('return_cancel')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('return_cancel_reason')), '  Đổi ý  ');
+      await tester.enterText(
+          find.byKey(const Key('return_cancel_reason')), '  Đổi ý  ');
       await tester.tap(find.byKey(const Key('return_cancel_submit')));
       await tester.pumpAndSettle();
 
@@ -360,7 +437,8 @@ void main() {
     });
 
     testWidgets('đóng hộp thoại huỷ: không gọi API', (tester) async {
-      final h = await open(tester, '/returns/r1', setup: (h) => h.returns.details['r1'] = returnOf('r1'));
+      final h = await open(tester, '/returns/r1',
+          setup: (h) => h.returns.details['r1'] = returnOf('r1'));
       await tester.tap(find.byKey(const Key('return_cancel')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('return_cancel_close')));
@@ -369,7 +447,9 @@ void main() {
       expect(find.byKey(const Key('return_cancel')), findsOneWidget);
     });
 
-    testWidgets('huỷ khi cửa hàng vừa duyệt (422): báo lỗi, tải lại, hết nút huỷ', (tester) async {
+    testWidgets(
+        'huỷ khi cửa hàng vừa duyệt (422): báo lỗi, tải lại, hết nút huỷ',
+        (tester) async {
       final h = await open(tester, '/returns/r1', setup: (h) {
         h.returns.details['r1'] = returnOf('r1');
         h.returns.cancelError = const ApiException(
@@ -379,8 +459,10 @@ void main() {
       });
       await tester.tap(find.byKey(const Key('return_cancel')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('return_cancel_reason')), 'Đổi ý');
-      h.returns.details['r1'] = returnOf('r1', status: 'APPROVED'); // server đã duyệt
+      await tester.enterText(
+          find.byKey(const Key('return_cancel_reason')), 'Đổi ý');
+      h.returns.details['r1'] =
+          returnOf('r1', status: 'APPROVED'); // server đã duyệt
       await tester.tap(find.byKey(const Key('return_cancel_submit')));
       await tester.pumpAndSettle();
 
@@ -395,13 +477,16 @@ void main() {
     });
 
     testWidgets('bấm tên đơn mở chi tiết đơn', (tester) async {
-      await open(tester, '/returns/r1', setup: (h) => h.returns.details['r1'] = returnOf('r1'));
+      await open(tester, '/returns/r1',
+          setup: (h) => h.returns.details['r1'] = returnOf('r1'));
       await tester.tap(find.byKey(const Key('return_open_order')));
       await tester.pumpAndSettle();
       expect(find.text('Chi tiết đơn hàng'), findsOneWidget);
     });
 
-    testWidgets('đang cuộn: tên hàng vẫn hiện "Sản phẩm" nếu không tải được đơn', (tester) async {
+    testWidgets(
+        'đang cuộn: tên hàng vẫn hiện "Sản phẩm" nếu không tải được đơn',
+        (tester) async {
       await open(tester, '/returns/r1', setup: (h) {
         h.returns.details['r1'] = returnOf('r1');
         h.orders.orders.remove('o1');
@@ -414,8 +499,10 @@ void main() {
 }
 
 void unexpectedErrorTests() {
-  testWidgets('lỗi ngoài dự kiến khi gửi: không kẹt ở trạng thái đang gửi', (tester) async {
-    await open(tester, '/orders/o1/return', setup: (h) => h.returns.createError = StateError('boom'));
+  testWidgets('lỗi ngoài dự kiến khi gửi: không kẹt ở trạng thái đang gửi',
+      (tester) async {
+    await open(tester, '/orders/o1/return',
+        setup: (h) => h.returns.createError = StateError('boom'));
     await tester.tap(find.byKey(const Key('ret_plus_oi1')));
     await tester.pump();
     await choose(tester, 'ret_reason_oi1', 'Giao sai sản phẩm');
@@ -424,6 +511,10 @@ void unexpectedErrorTests() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('ret_error')), findsOneWidget);
-    expect(tester.widget<ElevatedButton>(find.byKey(const Key('ret_submit'))).onPressed, isNotNull);
+    expect(
+        tester
+            .widget<ElevatedButton>(find.byKey(const Key('ret_submit')))
+            .onPressed,
+        isNotNull);
   });
 }

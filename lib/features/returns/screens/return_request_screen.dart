@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../ai_doctor/data/diagnosis_repository.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
@@ -30,12 +31,12 @@ class ReturnRequestScreen extends ConsumerStatefulWidget {
   final String orderId;
 
   @override
-  ConsumerState<ReturnRequestScreen> createState() => _ReturnRequestScreenState();
+  ConsumerState<ReturnRequestScreen> createState() =>
+      _ReturnRequestScreenState();
 }
 
 class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
   final _note = TextEditingController();
-  final _imagePicker = ImagePicker();
   // FLOW_4 §6: mặc định cửa hàng cử nhân viên đến lấy; bác có thể chọn tự mang đến.
   String _method = ReturnCollection.staffPickup;
   // Địa chỉ bác chọn; null = địa chỉ mặc định trong sổ địa chỉ.
@@ -57,7 +58,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
   List<ReturnSelection> _selections(Returnable r) => [
         for (final i in r.available)
           if ((_units[i.orderItemId] ?? 0) > 0)
-            ReturnSelection(i, _units[i.orderItemId]!, _reasons[i.orderItemId] ?? ''),
+            ReturnSelection(
+                i, _units[i.orderItemId]!, _reasons[i.orderItemId] ?? ''),
       ];
 
   Future<void> _submit(Returnable r) async {
@@ -88,9 +90,11 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
       lines.addAll(part);
     }
 
-    final pickupAddress = _method == ReturnCollection.staffPickup ? _chosenAddress()?.id : null;
+    final pickupAddress =
+        _method == ReturnCollection.staffPickup ? _chosenAddress()?.id : null;
     if (_method == ReturnCollection.staffPickup && pickupAddress == null) {
-      setState(() => _error = 'Vui lòng thêm địa chỉ để cửa hàng đến lấy hàng, hoặc chọn tự mang đến.');
+      setState(() => _error =
+          'Vui lòng thêm địa chỉ để cửa hàng đến lấy hàng, hoặc chọn tự mang đến.');
       return;
     }
 
@@ -112,8 +116,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
         ..invalidate(returnableProvider(widget.orderId))
         ..invalidate(myReturnsProvider)
         ..invalidate(orderDetailProvider(widget.orderId));
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã gửi yêu cầu trả hàng cho cửa hàng.')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Đã gửi yêu cầu trả hàng cho cửa hàng.')));
       context.pushReplacement('/returns/${created.id}');
     } catch (error) {
       // Cả lỗi ngoài dự kiến (dữ liệu sai dạng...) cũng phải mở lại nút gửi.
@@ -124,37 +128,39 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
         _error = e.message;
       });
       // Số liệu có thể đã đổi (vừa có yêu cầu khác): tải lại.
-      if (e.statusCode == 422) ref.invalidate(returnableProvider(widget.orderId));
+      if (e.statusCode == 422) {
+        ref.invalidate(returnableProvider(widget.orderId));
+      }
     }
   }
 
-  Future<void> _pickEvidence(ImageSource source) async {
+  Future<void> _pickEvidence(PhotoSource source) async {
     try {
-      final photo = await _imagePicker.pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
-      );
+      final photo = await ref.read(photoPickerProvider).pick(source);
       if (photo == null || !mounted) return;
-      final size = await photo.length();
-      if (size <= 0 || size > ReturnRepository.maxEvidenceBytes) {
-        setState(() => _error = 'Ảnh cần nhỏ hơn hoặc bằng 5 MB. Vui lòng chọn ảnh khác.');
+      final problem = DiagnosisRepository.validatePhoto(photo);
+      if (problem != null) {
+        setState(() => _error = problem);
         return;
       }
       setState(() {
-        _evidencePhoto = photo;
+        _evidencePhoto = XFile(photo.path, name: photo.name);
         _showEvidenceError = false;
         _error = null;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Không mở được máy ảnh hoặc thư viện. Vui lòng thử lại.');
+      if (mounted) {
+        setState(() =>
+            _error = 'Không mở được máy ảnh hoặc thư viện. Vui lòng thử lại.');
+      }
     }
   }
 
   Address? _chosenAddress() {
-    final addresses = ref.read(addressesProvider).valueOrNull ?? const <Address>[];
-    return addresses.where((a) => a.id == _pickupAddressId).firstOrNull ?? defaultPickupAddress(addresses);
+    final addresses =
+        ref.read(addressesProvider).valueOrNull ?? const <Address>[];
+    return addresses.where((a) => a.id == _pickupAddressId).firstOrNull ??
+        defaultPickupAddress(addresses);
   }
 
   @override
@@ -177,7 +183,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
           ],
         ),
         error: (e, _) => ErrorRetryWidget(
-            error: e, onRetry: () => ref.invalidate(returnableProvider(widget.orderId))),
+            error: e,
+            onRetry: () => ref.invalidate(returnableProvider(widget.orderId))),
         data: (r) => _content(r),
       ),
     );
@@ -220,7 +227,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                   'Đơn ${r.orderNumber}. Chọn hàng muốn trả. Yêu cầu cần cửa hàng duyệt; sau khi duyệt, cửa hàng đến lấy hàng '
                   '(hoặc bạn mang đến) để kiểm tra và hoàn lại.\n'
                   'Cửa hàng nhận trả trong $returnWindowDays ngày kể từ ngày nhận hàng, nguyên quy cách bán (nguyên bao, chai…).',
-                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.primaryDark),
+                  style: AppTextStyles.bodySmall
+                      .copyWith(color: AppColors.primaryDark),
                 ),
               ),
               const SizedBox(height: 16),
@@ -256,8 +264,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                 photo: _evidencePhoto,
                 enabled: !_submitting,
                 showError: _showEvidenceError,
-                onCamera: () => _pickEvidence(ImageSource.camera),
-                onGallery: () => _pickEvidence(ImageSource.gallery),
+                onCamera: () => _pickEvidence(PhotoSource.camera),
+                onGallery: () => _pickEvidence(PhotoSource.gallery),
                 onRemove: () => setState(() => _evidencePhoto = null),
               ),
               const SizedBox(height: 12),
@@ -281,7 +289,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(_error!,
-                      style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusError)),
+                      style: AppTextStyles.bodySmall
+                          .copyWith(color: AppColors.statusError)),
                 ),
               ],
             ],
@@ -310,7 +319,8 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                         ),
                         Text(formatVnd(total),
                             key: const Key('ret_total'),
-                            style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
+                            style: AppTextStyles.bodyMedium
+                                .copyWith(fontWeight: FontWeight.bold)),
                       ],
                     ),
                   ),
@@ -318,12 +328,14 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
                   width: double.infinity,
                   child: ElevatedButton(
                     key: const Key('ret_submit'),
-                    onPressed: picked.isEmpty || _submitting ? null : () => _submit(r),
+                    onPressed:
+                        picked.isEmpty || _submitting ? null : () => _submit(r),
                     child: _submitting
                         ? const SizedBox(
                             width: 20,
                             height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
                         : const Text('Gửi yêu cầu trả hàng'),
                   ),
                 ),
@@ -337,7 +349,13 @@ class _ReturnRequestScreenState extends ConsumerState<ReturnRequestScreen> {
 }
 
 class _EvidencePhotoField extends StatelessWidget {
-  const _EvidencePhotoField({required this.photo, required this.enabled, required this.showError, required this.onCamera, required this.onGallery, required this.onRemove});
+  const _EvidencePhotoField(
+      {required this.photo,
+      required this.enabled,
+      required this.showError,
+      required this.onCamera,
+      required this.onGallery,
+      required this.onRemove});
 
   final XFile? photo;
   final bool enabled;
@@ -352,26 +370,59 @@ class _EvidencePhotoField extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: showError ? AppColors.statusError : AppColors.borderSubtle),
+          border: Border.all(
+              color:
+                  showError ? AppColors.statusError : AppColors.borderSubtle),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Ảnh tình trạng hàng trả *', style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+          Text('Ảnh tình trạng hàng trả *',
+              style: AppTextStyles.bodyMedium
+                  .copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text('Chụp rõ sản phẩm, lỗi hoặc hư hỏng để cửa hàng xem trước khi duyệt.', style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+          Text(
+              'Chụp rõ sản phẩm, lỗi hoặc hư hỏng để cửa hàng xem trước khi duyệt.',
+              style: AppTextStyles.bodySmall
+                  .copyWith(color: AppColors.textSecondary)),
           if (photo != null) ...[
             const SizedBox(height: 10),
-            ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.file(File(photo!.path), height: 140, width: 140, fit: BoxFit.cover)),
-            TextButton.icon(onPressed: enabled ? onRemove : null, icon: const Icon(Icons.close), label: const Text('Bỏ ảnh')),
+            ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.file(File(photo!.path),
+                    height: 140,
+                    width: 140,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stack) => const SizedBox(
+                        height: 140,
+                        width: 140,
+                        child: Icon(Icons.image_outlined)))),
+            TextButton.icon(
+                onPressed: enabled ? onRemove : null,
+                icon: const Icon(Icons.close),
+                label: const Text('Bỏ ảnh')),
           ] else ...[
             const SizedBox(height: 10),
             Wrap(spacing: 8, children: [
-              OutlinedButton.icon(key: const Key('ret_evidence_camera'), onPressed: enabled ? onCamera : null, icon: const Icon(Icons.photo_camera_outlined), label: const Text('Chụp ảnh')),
-              OutlinedButton.icon(key: const Key('ret_evidence_gallery'), onPressed: enabled ? onGallery : null, icon: const Icon(Icons.photo_library_outlined), label: const Text('Chọn từ máy')),
+              OutlinedButton.icon(
+                  key: const Key('ret_evidence_camera'),
+                  onPressed: enabled ? onCamera : null,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Chụp ảnh')),
+              OutlinedButton.icon(
+                  key: const Key('ret_evidence_gallery'),
+                  onPressed: enabled ? onGallery : null,
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Chọn từ máy')),
             ]),
           ],
-          if (showError) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Vui lòng chụp hoặc chọn ảnh tình trạng hàng.', style: AppTextStyles.caption.copyWith(color: AppColors.statusError))),
+          if (showError)
+            Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('Vui lòng chụp hoặc chọn ảnh tình trạng hàng.',
+                    style: AppTextStyles.caption
+                        .copyWith(color: AppColors.statusError))),
         ]),
       );
+}
 
 class _ItemCard extends StatelessWidget {
   const _ItemCard({
@@ -400,7 +451,8 @@ class _ItemCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: units > 0 ? Border.all(color: AppColors.primary, width: 1.5) : null,
+        border:
+            units > 0 ? Border.all(color: AppColors.primary, width: 1.5) : null,
         boxShadow: [
           BoxShadow(
               color: Colors.black.withValues(alpha: 0.045),
@@ -412,32 +464,39 @@ class _ItemCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(item.productName,
-              style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+              style: AppTextStyles.bodyMedium
+                  .copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
           Text(
             'Đã nhận ${formatReturnQty(item.fulfilled, item.conversion, packaging)} · '
             'có thể trả ${formatReturnQty(item.returnable, item.conversion, packaging)}',
-            style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+            style:
+                AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
           ),
-          Text('Đơn giá ${formatVnd(item.unitPrice)}${packaging != null ? ' / $packaging' : ''}',
-              style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+          Text(
+              'Đơn giá ${formatVnd(item.unitPrice)}${packaging != null ? ' / $packaging' : ''}',
+              style:
+                  AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
           if (item.deadline != null)
             Text('Trả đến hết ngày ${formatDate(item.deadline!)}',
                 key: Key('ret_deadline_$id'),
-                style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                style: AppTextStyles.caption
+                    .copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 12),
           if (item.onlyFraction)
             Text(
               'Chỉ còn phần lẻ, không đủ một ${packaging ?? 'đơn vị bán'}. Cửa hàng chỉ nhận trả nguyên quy cách bán.',
               key: Key('ret_fraction_$id'),
-              style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusWarning),
+              style: AppTextStyles.bodySmall
+                  .copyWith(color: AppColors.statusWarning),
             )
           else ...[
             Row(
               children: [
                 Expanded(
                   child: Text('Số lượng trả',
-                      style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+                      style: AppTextStyles.bodySmall
+                          .copyWith(color: AppColors.textSecondary)),
                 ),
                 IconButton.outlined(
                   key: Key('ret_minus_$id'),
@@ -450,12 +509,14 @@ class _ItemCard extends StatelessWidget {
                   child: Text('$units',
                       key: Key('ret_qty_$id'),
                       textAlign: TextAlign.center,
-                      style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.bold)),
+                      style: AppTextStyles.bodyMedium
+                          .copyWith(fontWeight: FontWeight.bold)),
                 ),
                 IconButton.outlined(
                   key: Key('ret_plus_$id'),
                   tooltip: 'Tăng',
-                  onPressed: units < item.maxUnits ? () => onUnits(units + 1) : null,
+                  onPressed:
+                      units < item.maxUnits ? () => onUnits(units + 1) : null,
                   icon: const Icon(Icons.add),
                 ),
               ],
@@ -468,13 +529,15 @@ class _ItemCard extends StatelessWidget {
                 isExpanded: true,
                 decoration: InputDecoration(
                   labelText: 'Lý do trả',
-                  errorText: showReasonError && (reason == null || reason!.isEmpty)
-                      ? 'Vui lòng chọn lý do'
-                      : null,
+                  errorText:
+                      showReasonError && (reason == null || reason!.isEmpty)
+                          ? 'Vui lòng chọn lý do'
+                          : null,
                 ),
                 items: [
                   for (final c in ReturnReason.all)
-                    DropdownMenuItem(value: c, child: Text(ReturnReason.label(c))),
+                    DropdownMenuItem(
+                        value: c, child: Text(ReturnReason.label(c))),
                 ],
                 onChanged: onReason,
               ),
