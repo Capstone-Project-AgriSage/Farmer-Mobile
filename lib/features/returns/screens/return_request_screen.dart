@@ -395,23 +395,30 @@ class _EvidencePhotoField extends StatelessWidget {
                         height: 140,
                         width: 140,
                         child: Icon(Icons.image_outlined)))),
+            const SizedBox(height: 6),
             TextButton.icon(
                 onPressed: enabled ? onRemove : null,
                 icon: const Icon(Icons.close),
                 label: const Text('Bỏ ảnh')),
           ] else ...[
             const SizedBox(height: 10),
-            Wrap(spacing: 8, children: [
-              OutlinedButton.icon(
-                  key: const Key('ret_evidence_camera'),
-                  onPressed: enabled ? onCamera : null,
-                  icon: const Icon(Icons.photo_camera_outlined),
-                  label: const Text('Chụp ảnh')),
-              OutlinedButton.icon(
-                  key: const Key('ret_evidence_gallery'),
-                  onPressed: enabled ? onGallery : null,
-                  icon: const Icon(Icons.photo_library_outlined),
-                  label: const Text('Chọn từ máy')),
+            // The theme makes outlined buttons full width; side by side they need a finite minimum width.
+            Row(children: [
+              Expanded(
+                  child: OutlinedButton.icon(
+                      key: const Key('ret_evidence_camera'),
+                      onPressed: enabled ? onCamera : null,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      label: const Text('Chụp ảnh'))),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: OutlinedButton.icon(
+                      key: const Key('ret_evidence_gallery'),
+                      onPressed: enabled ? onGallery : null,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Chọn từ máy'))),
             ]),
           ],
           if (showError)
