@@ -147,7 +147,8 @@ class FakeExchangeRepository extends ExchangeRepository {
         List<ReturnLineRequest> lines,
         List<ReplacementChoice> replacements,
         String method,
-        String? pickupAddressId,
+        String? evidenceImageUrl,
+    String? pickupAddressId,
         String? refundMethod,
         ExchangeRefundBank? refundBank,
       })> creates = [];
@@ -165,6 +166,12 @@ class FakeExchangeRepository extends ExchangeRepository {
     return Exchangeable(r, blockedReason: blocked[orderId]);
   }
 
+  ApiException? stockError;
+  @override
+  Future<void> checkReplacements(String orderId, List<ReplacementChoice> replacements) async {
+    if (stockError != null) throw stockError!;
+  }
+
   @override
   Future<ExchangeDetail> create({
     required String orderId,
@@ -173,6 +180,7 @@ class FakeExchangeRepository extends ExchangeRepository {
     required List<ReturnLineRequest> lines,
     required List<ReplacementChoice> replacements,
     String method = ExchangeMethod.inStore,
+    String? evidenceImageUrl,
     String? pickupAddressId,
     String? refundMethod,
     ExchangeRefundBank? refundBank,
@@ -185,6 +193,7 @@ class FakeExchangeRepository extends ExchangeRepository {
       lines: lines,
       replacements: replacements,
       method: method,
+      evidenceImageUrl: evidenceImageUrl,
       pickupAddressId: pickupAddressId,
       refundMethod: refundMethod,
       refundBank: refundBank,

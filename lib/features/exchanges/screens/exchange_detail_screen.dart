@@ -160,6 +160,12 @@ class _ExchangeDetailScreenState extends ConsumerState<ExchangeDetailScreen> {
                 child: Text(x.reason,
                     key: const Key('exchange_reason'), style: AppTextStyles.bodySmall),
               ),
+              if (x.returnDetail.evidenceImageUrl != null) ...[
+                const SizedBox(height: 12),
+                SectionCard(icon: Icons.photo_outlined, title: 'Ảnh tình trạng hàng đổi',
+                  child: Image.network(x.returnDetail.evidenceImageUrl!, height: 180, fit: BoxFit.contain,
+                    errorBuilder: (context, error, stack) => const Text('Không tải được ảnh. Vui lòng thử lại.'))),
+              ],
               const SizedBox(height: 24),
             ],
           ),
