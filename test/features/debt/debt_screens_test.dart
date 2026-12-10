@@ -4,6 +4,7 @@ import 'package:farmer_mobile/features/debt/screens/debt_detail_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_history_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_list_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_repay_screen.dart';
+import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/payment/providers/payment_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,10 @@ Future<AppHarness> open(WidgetTester tester, String route,
 
 String textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(Key(key))).data!;
+
+/// Số tiền đang nhập cho một khoản ở chế độ chọn khoản.
+String amountOf(WidgetTester tester, String entryId) =>
+    tester.widget<TextField>(find.byKey(Key('choose_amount_$entryId'))).controller!.text;
 
 void seed(AppHarness h, List<DebtEntrySummary> entries) {
   h.debt.entries0 = entries;
@@ -71,6 +76,37 @@ void main() {
       expect(find.byKey(const Key('debt_overdue_banner')), findsNothing);
       expect(find.byKey(const Key('debt_repay')), findsOneWidget);
       expect(find.text('CN-a'), findsOneWidget);
+      expect(find.byKey(const Key('credit_reserved')), findsNothing,
+          reason: 'không giữ gì thì không hiện dòng đang giữ');
+    });
+
+    testWidgets('có đơn mua chịu chưa giao: hiện số đang giữ và thanh tính cả phần giữ', (tester) async {
+      await open(tester, '/debt', setup: (h) {
+        h.credit.credit = creditOf(available: 6600000, reserved: 400000);
+        h.debt.account0 = accountOf(balance: 3000000, open: 1);
+        seed(h, [entryOf('a', due: DateTime(2026, 10, 25))]);
+      });
+
+      expect(find.byKey(const Key('credit_reserved')), findsOneWidget);
+      expect(find.text('Đang giữ cho đơn mua chịu chưa giao'), findsOneWidget);
+      expect(textOf(tester, 'credit_reserved_amount'), '400.000đ');
+      expect(textOf(tester, 'credit_owing'), '3.000.000đ');
+      expect(textOf(tester, 'credit_available'), '6.600.000đ');
+      final usage = tester.widget<LinearProgressIndicator>(
+          find.descendant(of: find.byKey(const Key('credit_usage')), matching: find.byType(LinearProgressIndicator)));
+      expect(usage.value, closeTo(0.34, 0.001), reason: '(đang nợ + đang giữ) / hạn mức');
+    });
+
+    test('đọc reservedCredit từ API', () {
+      final c = CreditSummary.fromJson({
+        'status': 'ACTIVE',
+        'creditLimit': 20000000,
+        'availableCredit': 13055000,
+        'outstandingReceivable': 6600000,
+        'reservedCredit': 345000,
+      });
+      expect(c.reserved, 345000);
+      expect(CreditSummary.fromJson({'status': 'ACTIVE'}).reserved, 0);
     });
 
     testWidgets('có nợ quá hạn: banner đỏ với số tiền quá hạn', (tester) async {
@@ -369,18 +405,207 @@ void main() {
       expect(h.debt.disputes.length, 1);
     });
 
-    testWidgets('bấm Trả nợ: mở màn trả nợ với số còn nợ của khoản này', (tester) async {
+    testWidgets('bấm Trả nợ: mở chế độ chọn khoản, chọn sẵn đúng khoản này với số còn nợ',
+        (tester) async {
       await open(tester, '/debt/a', setup: (h) {
-        seed(h, [entryOf('a', original: 2000000, paid: 500000, status: 'PARTIALLY_PAID')]);
-        h.debt.account0 = accountOf(balance: 1500000);
+        seed(h, [
+          entryOf('a', original: 2000000, paid: 500000, status: 'PARTIALLY_PAID',
+              due: DateTime(2026, 11, 20)),
+          // Khoản khác đến hạn sớm hơn: KHÔNG được trừ vào nó.
+          entryOf('b', original: 1000000, due: DateTime(2026, 10, 20)),
+        ]);
+        h.debt.account0 = accountOf(balance: 2500000);
       });
 
       await tester.tap(find.byKey(const Key('debt_pay')));
       await tester.pumpAndSettle();
 
       expect(find.byType(DebtRepayScreen), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const Key('repay_amount'))).controller!.text,
-          '1500000');
+      expect(find.byKey(const Key('repay_amount')), findsNothing,
+          reason: 'không mở kiểu trừ khoản đến hạn trước');
+      expect(amountOf(tester, 'a'), '1500000');
+      expect(amountOf(tester, 'b'), '');
+      expect(textOf(tester, 'choose_total'), '1.500.000đ');
+    });
+
+    group('xin gia hạn', () {
+      Future<AppHarness> detail(WidgetTester tester,
+              {String status = 'OPEN', List<DebtExtensionRequest> ext = const []}) =>
+          open(tester, '/debt/a', setup: (h) {
+            seed(h, [entryOf('a', status: status)]);
+            if (ext.isNotEmpty) h.debt.extensions['a'] = [...ext];
+          });
+
+      Future<void> openSheet(WidgetTester tester) async {
+        await tester.ensureVisible(find.byKey(const Key('debt_request_extension')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('debt_request_extension')));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('chưa xin lần nào: có nút Xin gia hạn và lời giải thích', (tester) async {
+        final h = await detail(tester);
+        expect(find.byKey(const Key('debt_request_extension')), findsOneWidget);
+        expect(find.text('Xin gia hạn'), findsOneWidget);
+        expect(find.byKey(const Key('extension_pending')), findsNothing);
+        expect(h.debt.calls, contains('extensions:a'), reason: 'hỏi lời xin của đúng khoản này');
+      });
+
+      testWidgets('chưa chọn lý do hoặc mô tả quá ngắn: báo lỗi, không gọi API', (tester) async {
+        final h = await detail(tester);
+        await openSheet(tester);
+
+        await tester.tap(find.byKey(const Key('extension_submit')));
+        await tester.pump();
+        expect(find.text('Vui lòng chọn lý do xin gia hạn.'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('extension_reason_THIEN_TAI')));
+        await tester.enterText(find.byKey(const Key('extension_note')), ' ab ');
+        await tester.tap(find.byKey(const Key('extension_submit')));
+        await tester.pump();
+        expect(find.textContaining('ít nhất 5 ký tự'), findsOneWidget);
+        expect(h.debt.extensionCalls, isEmpty);
+      });
+
+      testWidgets('gửi được: đúng lý do + mô tả, rồi hiện đang chờ và ẩn nút', (tester) async {
+        final h = await detail(tester);
+        await openSheet(tester);
+
+        expect(find.text('Hạn trả hiện tại: 30/10/2026'), findsOneWidget);
+        for (final code in ['MAT_MUA', 'THIEN_TAI', 'KHO_KHAN', 'KHAC']) {
+          expect(find.byKey(Key('extension_reason_$code')), findsOneWidget);
+        }
+        await tester.tap(find.byKey(const Key('extension_reason_MAT_MUA')));
+        await tester.enterText(find.byKey(const Key('extension_note')), '  Lúa bị ngập nặng  ');
+        await tester.tap(find.byKey(const Key('extension_submit')));
+        await tester.pumpAndSettle();
+
+        expect(h.debt.extensionCalls.single,
+            (id: 'a', reason: 'MAT_MUA', note: 'Lúa bị ngập nặng'));
+        expect(find.textContaining('Đã gửi yêu cầu gia hạn'), findsOneWidget);
+        expect(find.byKey(const Key('extension_pending')), findsOneWidget);
+        expect(find.textContaining('(Mất mùa)'), findsOneWidget);
+        expect(find.byKey(const Key('debt_request_extension')), findsNothing,
+            reason: 'mỗi khoản chỉ một lời xin đang chờ');
+      });
+
+      testWidgets('đóng bảng thì không gửi gì', (tester) async {
+        final h = await detail(tester);
+        await openSheet(tester);
+        await tester.tap(find.byKey(const Key('extension_cancel')));
+        await tester.pumpAndSettle();
+        expect(h.debt.extensionCalls, isEmpty);
+        expect(find.byKey(const Key('debt_request_extension')), findsOneWidget);
+      });
+
+      testWidgets('đang chờ cửa hàng xem: ghi chú đang chờ, không có nút', (tester) async {
+        await detail(tester, ext: [extensionOf('a', reason: 'KHO_KHAN')]);
+        expect(find.byKey(const Key('extension_pending')), findsOneWidget);
+        expect(find.textContaining('ngày 01/12/2026 (Gia đình khó khăn)'), findsOneWidget);
+        expect(find.byKey(const Key('debt_request_extension')), findsNothing);
+      });
+
+      testWidgets('bị từ chối: nêu lý do của cửa hàng, cho xin lại', (tester) async {
+        await detail(tester, ext: [
+          extensionOf('a',
+              status: DebtExtensionRequest.rejected, decisionNote: 'Đã gia hạn hai lần rồi'),
+        ]);
+        expect(find.byKey(const Key('extension_rejected')), findsOneWidget);
+        expect(find.textContaining('Lý do: Đã gia hạn hai lần rồi'), findsOneWidget);
+        expect(find.text('Xin gia hạn lại'), findsOneWidget);
+      });
+
+      testWidgets('kéo xuống tải lại: thấy ngay cửa hàng vừa từ chối', (tester) async {
+        final h = await detail(tester, ext: [extensionOf('a')]);
+        expect(find.byKey(const Key('extension_pending')), findsOneWidget);
+
+        h.debt.extensions['a'] = [
+          extensionOf('a',
+              status: DebtExtensionRequest.rejected, decisionNote: 'Trả trước một phần'),
+        ];
+        await tester.fling(
+            find.descendant(
+                of: find.byType(RefreshIndicator), matching: find.byType(Scrollable)).first,
+            const Offset(0, 500),
+            1200);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('extension_pending')), findsNothing);
+        expect(find.textContaining('Lý do: Trả trước một phần'), findsOneWidget);
+        expect(find.text('Xin gia hạn lại'), findsOneWidget);
+      });
+
+      testWidgets('lần xin mới nhất quyết định trạng thái', (tester) async {
+        await detail(tester, ext: [
+          extensionOf('a',
+              status: DebtExtensionRequest.rejected, requestedAt: DateTime.utc(2026, 11, 1)),
+          extensionOf('a', requestedAt: DateTime.utc(2026, 12, 1)),
+        ]);
+        expect(find.byKey(const Key('extension_pending')), findsOneWidget);
+        expect(find.byKey(const Key('extension_rejected')), findsNothing);
+      });
+
+      testWidgets('đã được đồng ý: báo hạn mới, vẫn xin tiếp được', (tester) async {
+        await detail(tester, ext: [extensionOf('a', status: DebtExtensionRequest.approved)]);
+        expect(find.byKey(const Key('extension_approved')), findsOneWidget);
+        expect(find.textContaining('Hạn trả mới: 30/10/2026'), findsOneWidget);
+        expect(find.byKey(const Key('debt_request_extension')), findsOneWidget);
+      });
+
+      testWidgets('đang khiếu nại: không cho xin, nói rõ vì sao', (tester) async {
+        await detail(tester, status: DebtStatus.disputed);
+        expect(find.byKey(const Key('extension_blocked_dispute')), findsOneWidget);
+        expect(find.byKey(const Key('debt_request_extension')), findsNothing);
+      });
+
+      testWidgets('đã trả xong: không có mục gia hạn', (tester) async {
+        await detail(tester, status: DebtStatus.paid);
+        expect(find.text('Gia hạn khoản nợ'), findsNothing);
+        expect(find.byKey(const Key('debt_request_extension')), findsNothing);
+      });
+
+      testWidgets('gửi bị từ chối (đã có lời xin đang chờ): báo lỗi tiếng Việt', (tester) async {
+        final h = await detail(tester);
+        h.debt.extensionError = const ApiException(
+            kind: ApiErrorKind.businessRule,
+            statusCode: 422,
+            message: 'Bạn đã xin gia hạn khoản này rồi, cửa hàng đang xem xét.');
+        await openSheet(tester);
+        await tester.tap(find.byKey(const Key('extension_reason_KHAC')));
+        await tester.enterText(find.byKey(const Key('extension_note')), 'Cần thêm thời gian');
+        await tester.tap(find.byKey(const Key('extension_submit')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Bạn đã xin gia hạn khoản này rồi, cửa hàng đang xem xét.'),
+            findsOneWidget);
+        expect(h.debt.extensionCalls, hasLength(1));
+      });
+
+      testWidgets('không tải được lời xin: vẫn xem được khoản nợ, chưa cho xin', (tester) async {
+        await open(tester, '/debt/a', setup: (h) {
+          seed(h, [entryOf('a')]);
+          h.debt.extensionListError = _net;
+        });
+        expect(find.byKey(const Key('debt_amount')), findsOneWidget);
+        expect(find.byKey(const Key('debt_request_extension')), findsNothing);
+      });
+
+      testWidgets('cửa hàng gia hạn sang vụ sau: hiện nhãn và hạn mới', (tester) async {
+        await open(tester, '/debt/a', setup: (h) {
+          seed(h, [entryOf('a')]);
+          h.debt.details['a'] = detailOf('a', actions: [
+            {
+              'actionType': 'ROLLOVER',
+              'reason': 'Mất mùa',
+              'newDueDate': '2027-04-30',
+              'createdAt': '2026-12-02T03:00:00Z',
+            }
+          ]);
+        });
+        expect(find.text('Cửa hàng gia hạn sang vụ sau'), findsOneWidget);
+        expect(find.text('Hạn mới: 30/04/2027'), findsOneWidget);
+        expect(find.text('ROLLOVER'), findsNothing);
+      });
     });
 
     testWidgets('không tìm thấy (404): báo lỗi tiếng Việt', (tester) async {
@@ -536,6 +761,156 @@ void main() {
       expect(saved?.paymentId, 'pay1');
       expect(saved?.isDebtRepayment, isTrue);
       expect(saved?.amount, 1200000);
+      expect(saved?.choices, isEmpty, reason: 'kiểu cũ: không gửi khoản tự chọn');
+      expect(h.payments.lastDebtChoices, isNull);
+    });
+
+    group('chọn khoản nợ', () {
+      Future<AppHarness> choose(WidgetTester tester) async {
+        final h = await open(tester, '/debt/repay', setup: (h) {
+          h.debt.account0 = accountOf(balance: 3600000);
+          seed(h, [
+            entryOf('late', original: 1000000, due: DateTime(2026, 11, 20)),
+            entryOf('early', original: 2000000, paid: 400000, status: 'PARTIALLY_PAID',
+                due: DateTime(2026, 10, 20), overdue: true, overdueDays: 12),
+            entryOf('paid', original: 900000, paid: 900000, status: 'PAID'),
+            entryOf('half', original: 1000000.5, due: DateTime(2026, 12, 5)),
+          ]);
+        });
+        await tester.tap(find.byKey(const Key('repay_mode_choose')));
+        await tester.pumpAndSettle();
+        return h;
+      }
+
+      ElevatedButton submit(WidgetTester tester) =>
+          tester.widget<ElevatedButton>(find.byKey(const Key('choose_submit')));
+
+      testWidgets('liệt kê khoản còn nợ, đến hạn sớm nhất trước; bỏ khoản đã trả', (tester) async {
+        final h = await choose(tester);
+
+        expect(h.debt.entryCalls.last, (page: 1, status: null));
+        expect(find.byKey(const Key('choose_entry_paid')), findsNothing);
+        final early = tester.getTopLeft(find.byKey(const Key('choose_entry_early'))).dy;
+        final late = tester.getTopLeft(find.byKey(const Key('choose_entry_late'))).dy;
+        expect(early, lessThan(late));
+        expect(find.text('Hạn 20/10/2026 · quá hạn 12 ngày'), findsOneWidget);
+        expect(find.text('1.600.000đ'), findsWidgets, reason: 'còn nợ của khoản trả một phần');
+        expect(textOf(tester, 'choose_total'), '0đ');
+        expect(submit(tester).onPressed, isNull, reason: 'chưa chọn khoản nào');
+        expect(find.byKey(const Key('repay_amount')), findsNothing);
+      });
+
+      testWidgets('nhập từng khoản + Trả hết: tổng đúng, gửi đúng các khoản đã chọn', (tester) async {
+        final h = await choose(tester);
+
+        await tester.tap(find.byKey(const Key('choose_full_early')));
+        await tester.pump();
+        expect(amountOf(tester, 'early'), '1600000');
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '300000');
+        await tester.pump();
+
+        expect(textOf(tester, 'choose_total'), '1.900.000đ');
+        expect(find.text('300.000đ'), findsOneWidget, reason: 'đọc lại số vừa gõ, có dấu chấm');
+        expect(find.text('Thanh toán 1.900.000đ qua payOS'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('choose_submit')));
+        await tester.pump();
+        await tester.pump();
+
+        expect(h.payments.calls, contains('createDebt:1900000'));
+        expect(h.payments.lastDebtChoices, const [
+          DebtChoice(debtEntryId: 'early', amount: 1600000),
+          DebtChoice(debtEntryId: 'late', amount: 300000),
+        ]);
+        expect(find.byKey(const Key('payos_stub')), findsOneWidget);
+        final saved = h.container.read(pendingPaymentProvider);
+        expect(saved?.choices, h.payments.lastDebtChoices,
+            reason: 'nhớ các khoản để "Thanh toán lại" trừ đúng chỗ');
+      });
+
+      testWidgets('vượt số còn nợ của khoản: báo lỗi, khoá nút', (tester) async {
+        await choose(tester);
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '1000001');
+        await tester.pump();
+
+        expect(find.text('Không trả quá 1.000.000đ cho khoản này'), findsOneWidget);
+        expect(submit(tester).onPressed, isNull);
+        expect(textOf(tester, 'choose_total'), '0đ');
+      });
+
+      testWidgets('một khoản sai thì khoá nút dù khoản khác đúng', (tester) async {
+        await choose(tester);
+        await tester.enterText(find.byKey(const Key('choose_amount_early')), '500000');
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '2000000');
+        await tester.pump();
+        expect(submit(tester).onPressed, isNull);
+      });
+
+      testWidgets('số lẻ đồng: Trả hết làm tròn xuống (payOS chỉ nhận số nguyên)', (tester) async {
+        await choose(tester);
+        await tester.ensureVisible(find.byKey(const Key('choose_full_half')));
+        await tester.tap(find.byKey(const Key('choose_full_half')));
+        await tester.pump();
+        expect(amountOf(tester, 'half'), '1000000');
+        expect(find.text('Không trả quá 1.000.000đ cho khoản này'), findsNothing);
+      });
+
+      testWidgets('chỉ nhận chữ số; số 0 coi như không chọn', (tester) async {
+        await choose(tester);
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '1.2a0');
+        await tester.pump();
+        expect(amountOf(tester, 'late'), '120');
+
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '0');
+        await tester.pump();
+        expect(textOf(tester, 'choose_total'), '0đ');
+        expect(submit(tester).onPressed, isNull);
+      });
+
+      testWidgets('chuyển qua lại giữ số đã nhập', (tester) async {
+        await choose(tester);
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '250000');
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('repay_mode_oldest')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('repay_amount')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('repay_mode_choose')));
+        await tester.pumpAndSettle();
+        expect(amountOf(tester, 'late'), '250000');
+      });
+
+      testWidgets('lỗi tải danh sách: Thử lại', (tester) async {
+        final h = await open(tester, '/debt/repay', setup: (h) {
+          h.debt.account0 = accountOf();
+          seed(h, [entryOf('a')]);
+          h.debt.entriesError = _net;
+        });
+        await tester.tap(find.byKey(const Key('repay_mode_choose')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
+
+        h.debt.entriesError = null;
+        await tester.tap(find.text('Thử lại'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('choose_entry_a')), findsOneWidget);
+      });
+
+      testWidgets('tạo link lỗi: báo lỗi, ở lại màn', (tester) async {
+        final h = await choose(tester);
+        h.payments.createError = const ApiException(
+            kind: ApiErrorKind.businessRule,
+            statusCode: 422,
+            message: 'Khoản nợ bạn chọn đã thay đổi (có thể vừa được trả). Vui lòng tải lại và chọn lại.');
+        await tester.tap(find.byKey(const Key('choose_full_late')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('choose_submit')));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Khoản nợ bạn chọn đã thay đổi'), findsOneWidget);
+        expect(find.byType(DebtRepayScreen), findsOneWidget);
+        expect(h.container.read(pendingPaymentProvider), isNull);
+      });
     });
   });
 

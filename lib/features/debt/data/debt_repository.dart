@@ -15,6 +15,9 @@ class DebtRepository {
   final Dio _dio;
 
   static const pageSize = 20;
+
+  /// Số khoản tải một lần khi nông dân tự chọn khoản để trả (như bản web).
+  static const choosablePageSize = 100;
   static const maxReasonLength = 1000;
   static const paymentContext = 'DEBT_REPAYMENT';
 
@@ -48,29 +51,22 @@ class DebtRepository {
             'page': page,
             'pageSize': size,
             if (overdue) 'overdueOnly': true else 'status': status,
-            // Khoản chưa trả: đến hạn sớm nhất lên đầu (đúng thứ tự sẽ được trừ nợ).
-            // Khoản đã đóng/tất cả: mới nhất lên đầu (mặc định của backend).
-            if (_dueFirst(status)) 'sortBy': 'DueDate',
-            if (_dueFirst(status)) 'descending': false,
+            // Mọi bộ lọc: khoản mới phát sinh lên đầu, để bác thấy ngay khoản vừa mua.
+            'sortBy': 'CreatedAt',
+            'descending': true,
           }),
         );
         return PagedResult.fromJson(res.data!, DebtEntrySummary.fromJson);
       });
 
-  static bool _dueFirst(String? status) =>
-      status == DebtStatus.overdueFilter ||
-      status == DebtStatus.open ||
-      status == DebtStatus.partiallyPaid ||
-      status == DebtStatus.disputed;
-
-  /// Vài khoản nợ chưa trả sắp đến hạn nhất, cho màn tổng quan.
+  /// Vài khoản nợ chưa trả mới phát sinh nhất, cho màn tổng quan.
   Future<List<DebtEntrySummary>> upcoming({int limit = 5}) async {
     final pages = await Future.wait([
       for (final s in [DebtStatus.open, DebtStatus.partiallyPaid, DebtStatus.disputed])
         entries(size: limit, status: s),
     ]);
     final all = [for (final p in pages) ...p.items]
-      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return all.take(limit).toList();
   }
 
@@ -107,6 +103,55 @@ class DebtRepository {
           return e;
         },
       );
+
+  /// Xin cửa hàng gia hạn một khoản nợ. Mỗi khoản chỉ có một lời xin đang chờ.
+  Future<DebtExtensionRequest> requestExtension(
+          String id, String reasonCode, String note) =>
+      apiCall(
+        () async {
+          final res = await _dio.post<Map<String, dynamic>>(
+            '/api/me/debt-entries/$id/extension-requests',
+            data: {'reasonCode': reasonCode, 'note': note.trim()},
+          );
+          return DebtExtensionRequest.fromJson(res.data!);
+        },
+        messages: {404: 'Không tìm thấy khoản nợ.'},
+        map: (e) {
+          if (e.statusCode != 422 && e.statusCode != 400) return e;
+          final d = e.detail ?? '';
+          if (d.contains('already an open extension')) {
+            return e.withMessage('Bạn đã xin gia hạn khoản này rồi, cửa hàng đang xem xét.');
+          }
+          if (d.contains('under dispute')) {
+            return e.withMessage(
+                'Khoản nợ đang khiếu nại nên chưa xin gia hạn được. Chờ cửa hàng xử lý khiếu nại trước.');
+          }
+          if (d.contains('still has money owed')) {
+            return e.withMessage('Khoản nợ đã trả xong nên không cần gia hạn.');
+          }
+          if (d.contains('note must be')) {
+            return e.withMessage(
+                'Vui lòng mô tả rõ hơn ($minExtensionNote đến $maxExtensionNote ký tự).');
+          }
+          return e.withMessage('Không gửi được yêu cầu gia hạn. Vui lòng thử lại.');
+        },
+      );
+
+  static const minExtensionNote = 5;
+  static const maxExtensionNote = 500;
+
+  /// Các lời xin gia hạn của nông dân (mới nhất trước); [debtEntryId] để lấy của một khoản.
+  Future<List<DebtExtensionRequest>> extensionRequests({String? debtEntryId}) =>
+      apiCall(() async {
+        final res = await _dio.get<List<dynamic>>(
+          '/api/me/debt/extension-requests',
+          queryParameters: cleanQuery({'debtEntryId': debtEntryId}),
+        );
+        return [
+          for (final r in res.data ?? const [])
+            DebtExtensionRequest.fromJson(r as Map<String, dynamic>),
+        ];
+      });
 
   /// Xem trước [amount] sẽ trừ vào những khoản nợ nào.
   Future<AllocationPreview> preview(double amount) => apiCall(

@@ -48,6 +48,39 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
     }
   }
 
+  bool _requesting = false;
+
+  Future<void> _requestExtension() async {
+    final d = ref.read(debtEntryProvider(widget.debtId)).valueOrNull;
+    if (d == null) return;
+    final input = await showModalBottomSheet<({String reason, String note})>(
+      context: context,
+      // Phủ cả thanh điều hướng dưới, để không lỡ tay chuyển tab khi đang viết.
+      useRootNavigator: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ExtensionSheet(entry: d),
+    );
+    if (input == null || !mounted) return;
+    setState(() => _requesting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(debtRepositoryProvider)
+          .requestExtension(widget.debtId, input.reason, input.note);
+      if (!mounted) return;
+      ref.invalidate(debtExtensionProvider(widget.debtId));
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Đã gửi yêu cầu gia hạn. Cửa hàng sẽ xem xét và báo lại cho bạn.')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      // Có thể cửa hàng vừa đổi trạng thái: tải lại để nút hiện đúng.
+      if (mounted) ref.invalidate(debtExtensionProvider(widget.debtId));
+    } finally {
+      if (mounted) setState(() => _requesting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final entry = ref.watch(debtEntryProvider(widget.debtId));
@@ -80,8 +113,16 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
-              ref.invalidate(debtEntryProvider(widget.debtId));
-              await ref.read(debtEntryProvider(widget.debtId).future).catchError((_) => d);
+              // Cả lời xin gia hạn: cửa hàng có thể vừa đồng ý hoặc từ chối.
+              ref
+                ..invalidate(debtEntryProvider(widget.debtId))
+                ..invalidate(debtExtensionProvider(widget.debtId));
+              await Future.wait<Object?>([
+                ref.read(debtEntryProvider(widget.debtId).future).catchError((_) => d),
+                ref
+                    .read(debtExtensionProvider(widget.debtId).future)
+                    .then<Object?>((r) => r, onError: (_) => null),
+              ]);
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -269,6 +310,14 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
                     ),
                   ),
                 ],
+                if (!d.isClosed && d.outstandingAmount > 0) ...[
+                  const SizedBox(height: 16),
+                  _ExtensionSection(
+                    entry: d,
+                    requesting: _requesting,
+                    onRequest: _requestExtension,
+                  ),
+                ],
                 const SizedBox(height: 16),
               ],
             ),
@@ -313,8 +362,8 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
                     flex: 3,
                     child: ElevatedButton.icon(
                       key: const Key('debt_pay'),
-                      onPressed: () => context
-                          .push('/debt/repay?amount=${d.outstandingAmount.floor()}'),
+                      // Trả đúng khoản này (chế độ chọn khoản), không trừ sang khoản khác.
+                      onPressed: () => context.push('/debt/repay?entry=${d.id}'),
                       icon: const Icon(Icons.payments_outlined, size: 20),
                       label: const FittedBox(child: Text('Trả nợ')),
                     ),
@@ -391,7 +440,7 @@ class _ActionRow extends StatelessWidget {
         children: [
           Text(DebtAction.label(a.type),
               style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w600)),
-          if (a.type == 'CHANGE_DUE_DATE' && a.newDueDate != null)
+          if ((a.type == 'CHANGE_DUE_DATE' || a.type == 'ROLLOVER') && a.newDueDate != null)
             Text('Hạn mới: ${formatDate(a.newDueDate!)}', style: AppTextStyles.caption),
           if (a.reason.isNotEmpty)
             Text('"${a.reason}"',
@@ -474,6 +523,271 @@ class _DisputeDialogState extends State<_DisputeDialog> {
           child: const Text('Gửi khiếu nại'),
         ),
       ],
+    );
+  }
+}
+
+/// Xin gia hạn: trạng thái lời xin gần nhất và nút xin (khi được phép).
+class _ExtensionSection extends ConsumerWidget {
+  const _ExtensionSection({
+    required this.entry,
+    required this.requesting,
+    required this.onRequest,
+  });
+
+  final DebtEntryDetail entry;
+  final bool requesting;
+  final VoidCallback onRequest;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ext = ref.watch(debtExtensionProvider(entry.id));
+    final latest = ext.valueOrNull;
+    final disputed = entry.status == DebtStatus.disputed;
+    // Chỉ cho xin khi đã biết chắc chưa có lời xin nào đang chờ.
+    final canRequest = ext.hasValue && !disputed && !(latest?.isPending ?? false);
+
+    final children = <Widget>[];
+    if (latest != null && latest.isPending) {
+      children.add(_note(
+        key: const Key('extension_pending'),
+        icon: Icons.hourglass_top_rounded,
+        color: const Color(0xFF1565C0),
+        background: const Color(0xFFE3F2FD),
+        text:
+            'Bạn đã xin gia hạn ngày ${formatDate(latest.requestedAt)} (${ExtensionReason.label(latest.reasonCode)}). Cửa hàng đang xem xét; trong lúc chờ, hạn trả cũ vẫn giữ nguyên.',
+      ));
+    } else if (latest != null && latest.isRejected) {
+      final why = latest.decisionNote?.trim() ?? '';
+      children.add(_note(
+        key: const Key('extension_rejected'),
+        icon: Icons.info_outline_rounded,
+        color: AppColors.statusWarning,
+        background: AppColors.statusWarningSurface,
+        text: 'Cửa hàng chưa đồng ý gia hạn lần xin ngày ${formatDate(latest.requestedAt)}.'
+            '${why.isNotEmpty ? ' Lý do: $why' : ''}',
+      ));
+    } else if (latest != null && latest.status == DebtExtensionRequest.approved) {
+      children.add(_note(
+        key: const Key('extension_approved'),
+        icon: Icons.check_circle_outline_rounded,
+        color: AppColors.statusSuccess,
+        background: AppColors.statusSuccessSurface,
+        text:
+            'Cửa hàng đã đồng ý gia hạn${latest.decidedAt != null ? ' ngày ${formatDate(latest.decidedAt!)}' : ''}. Hạn trả mới: ${formatDate(entry.dueDate)}.',
+      ));
+    }
+    if (disputed) {
+      children.add(Text(
+        'Khoản nợ đang khiếu nại nên chưa xin gia hạn được. Chờ cửa hàng xử lý khiếu nại trước.',
+        key: const Key('extension_blocked_dispute'),
+        style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+      ));
+    } else if (latest == null || !latest.isPending) {
+      children.add(Text(
+        'Gặp khó khăn chưa trả kịp (mất mùa, thiên tai...)? Bạn có thể xin cửa hàng dời hạn trả. Cửa hàng sẽ xem và báo lại.',
+        style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+      ));
+    }
+    if (canRequest) {
+      children.add(Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          key: const Key('debt_request_extension'),
+          onPressed: requesting ? null : onRequest,
+          icon: requesting
+              ? const SizedBox(
+                  width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.event_repeat_rounded, size: 20),
+          label: Text(latest?.isRejected ?? false ? 'Xin gia hạn lại' : 'Xin gia hạn'),
+        ),
+      ));
+    }
+
+    return SectionCard(
+      icon: Icons.event_repeat_rounded,
+      title: 'Gia hạn khoản nợ',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _note({
+    required Key key,
+    required IconData icon,
+    required Color color,
+    required Color background,
+    required String text,
+  }) =>
+      Container(
+        key: key,
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(12)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(text, style: AppTextStyles.bodySmall.copyWith(color: color)),
+            ),
+          ],
+        ),
+      );
+}
+
+/// Hỏi lý do xin gia hạn. Trả về (mã lý do, mô tả) hoặc null nếu đóng.
+class _ExtensionSheet extends StatefulWidget {
+  const _ExtensionSheet({required this.entry});
+
+  final DebtEntryDetail entry;
+
+  @override
+  State<_ExtensionSheet> createState() => _ExtensionSheetState();
+}
+
+class _ExtensionSheetState extends State<_ExtensionSheet> {
+  final _note = TextEditingController();
+  String? _reason;
+  String? _error;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final note = _note.text.trim();
+    if (_reason == null) {
+      setState(() => _error = 'Vui lòng chọn lý do xin gia hạn.');
+      return;
+    }
+    if (note.length < DebtRepository.minExtensionNote) {
+      setState(() => _error =
+          'Vui lòng mô tả rõ hơn một chút (ít nhất ${DebtRepository.minExtensionNote} ký tự) để cửa hàng xem xét.');
+      return;
+    }
+    Navigator.of(context).pop((reason: _reason!, note: note));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.entry;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Xin gia hạn khoản nợ', style: AppTextStyles.h3),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceSubtle,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(d.orderNumber ?? d.entryNumber,
+                            style: AppTextStyles.bodySmall
+                                .copyWith(fontWeight: FontWeight.w600)),
+                      ),
+                      Text(formatVnd(d.outstandingAmount),
+                          style: AppTextStyles.bodySmall
+                              .copyWith(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text('Hạn trả hiện tại: ${formatDate(d.dueDate)}',
+                      style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Lý do', style: AppTextStyles.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final code in ExtensionReason.codes)
+                  ChoiceChip(
+                    key: Key('extension_reason_$code'),
+                    label: Text(ExtensionReason.label(code)),
+                    selected: _reason == code,
+                    onSelected: (_) => setState(() {
+                      _reason = code;
+                      _error = null;
+                    }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('extension_note'),
+              controller: _note,
+              maxLines: 4,
+              maxLength: DebtRepository.maxExtensionNote,
+              decoration: const InputDecoration(
+                labelText: 'Mô tả thêm',
+                hintText: 'Ví dụ: Lúa bị ngập, xin dời trả sang vụ sau',
+                alignLabelWithHint: true,
+              ),
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+            ),
+            Text(
+              'Đây chỉ là lời xin. Cửa hàng sẽ xem và báo lại: đồng ý dời hạn, hoặc nói rõ vì sao chưa được. Trong lúc chờ, hạn trả cũ vẫn giữ nguyên.',
+              style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!,
+                  key: const Key('extension_error'),
+                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.statusError)),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const Key('extension_cancel'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Đóng'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton(
+                    key: const Key('extension_submit'),
+                    onPressed: _submit,
+                    child: const Text('Gửi yêu cầu'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -332,6 +332,7 @@ class AppHarness {
               path: 'repay',
               builder: (_, s) => DebtRepayScreen(
                 initialAmount: int.tryParse(s.uri.queryParameters['amount'] ?? ''),
+                initialEntryId: s.uri.queryParameters['entry'],
                 previewDelay: const Duration(milliseconds: 50),
               ),
             ),

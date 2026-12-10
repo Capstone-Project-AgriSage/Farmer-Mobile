@@ -2,6 +2,7 @@ import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/dio_client.dart';
 import 'package:farmer_mobile/features/debt/data/debt_models.dart';
 import 'package:farmer_mobile/features/debt/data/debt_repository.dart';
+import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/orders/data/order_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -96,12 +97,13 @@ void main() {
       final r = await repo.entries();
 
       expect(adapter.requests.single.path, '/api/me/debt-entries');
-      expect(adapter.requests.single.queryParameters, {'page': 1, 'pageSize': 20});
+      expect(adapter.requests.single.queryParameters,
+          {'page': 1, 'pageSize': 20, 'sortBy': 'CreatedAt', 'descending': true});
       expect(r.items.single.entryNumber, 'CN-a');
       expect(r.items.single.dueDate, DateTime(2026, 10, 30));
     });
 
-    test('lọc trạng thái: gửi status + xếp theo hạn trả tăng dần', () async {
+    test('lọc trạng thái: gửi status + khoản mới phát sinh lên đầu', () async {
       use((o) => jsonBody(200, pageOf([])));
       await repo.entries(status: DebtStatus.open, page: 2);
 
@@ -109,28 +111,30 @@ void main() {
         'page': 2,
         'pageSize': 20,
         'status': 'OPEN',
-        'sortBy': 'DueDate',
-        'descending': false,
+        'sortBy': 'CreatedAt',
+        'descending': true,
       });
     });
 
-    test('lọc Quá hạn: dùng overdueOnly, KHÔNG gửi status giả', () async {
+    test('lọc Quá hạn: dùng overdueOnly, KHÔNG gửi status giả, mới nhất trước', () async {
       use((o) => jsonBody(200, pageOf([])));
       await repo.entries(status: DebtStatus.overdueFilter);
 
       final q = adapter.requests.single.queryParameters;
       expect(q['overdueOnly'], true);
       expect(q.containsKey('status'), isFalse);
-      expect(q['sortBy'], 'DueDate');
+      expect(q['sortBy'], 'CreatedAt');
+      expect(q['descending'], true);
     });
 
-    test('lọc Đã thanh toán: mới nhất trước (không ép DueDate)', () async {
+    test('lọc Đã thanh toán: mới nhất trước', () async {
       use((o) => jsonBody(200, pageOf([])));
       await repo.entries(status: DebtStatus.paid);
 
       final q = adapter.requests.single.queryParameters;
       expect(q['status'], 'PAID');
-      expect(q.containsKey('sortBy'), isFalse);
+      expect(q['sortBy'], 'CreatedAt');
+      expect(q['descending'], true);
     });
 
     test('isClosed: PAID / CANCELLED / hết nợ', () {
@@ -141,18 +145,24 @@ void main() {
       expect(DebtEntrySummary.fromJson(itemJson('a', status: 'DISPUTED')).isClosed, isFalse);
     });
 
-    test('upcoming: gộp 3 trạng thái chưa trả, sắp theo hạn, cắt đúng số lượng', () async {
+    test('upcoming: gộp 3 trạng thái chưa trả, khoản mới phát sinh lên đầu, cắt đúng số lượng', () async {
       use((o) {
         final status = o.queryParameters['status'];
-        final due = {'OPEN': '2026-11-03', 'PARTIALLY_PAID': '2026-10-01', 'DISPUTED': '2026-10-15'}[status]!;
+        final created = {
+          'OPEN': '2026-12-10T02:00:00Z',
+          'PARTIALLY_PAID': '2026-10-01T02:00:00Z',
+          'DISPUTED': '2026-11-15T02:00:00Z',
+        }[status]!;
+        // Khoản mới nhất lại có hạn trả muộn nhất: vẫn phải đứng đầu.
+        final due = {'OPEN': '2027-04-14', 'PARTIALLY_PAID': '2026-12-20', 'DISPUTED': '2027-01-10'}[status]!;
         return jsonBody(200, pageOf([
-          {...itemJson('x-$status', status: status as String), 'dueDate': due},
+          {...itemJson('x-$status', status: status as String), 'createdAt': created, 'dueDate': due},
         ]));
       });
 
       final r = await repo.upcoming(limit: 2);
       expect(adapter.requests.length, 3);
-      expect(r.map((e) => e.id), ['x-PARTIALLY_PAID', 'x-DISPUTED']);
+      expect(r.map((e) => e.id), ['x-OPEN', 'x-DISPUTED']);
     });
   });
 
@@ -376,6 +386,115 @@ void main() {
         throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('chưa có công nợ'))),
       );
     });
+
+    test('trả theo khoản tự chọn: gửi allocations đúng từng khoản và số tiền nguyên', () async {
+      use((o) => jsonBody(201, link()));
+      await pay.createForDebt(1900000, choices: const [
+        DebtChoice(debtEntryId: 'e1', amount: 1600000),
+        DebtChoice(debtEntryId: 'e2', amount: 300000),
+      ]);
+
+      expect(adapter.requests.single.data, {
+        'paymentContext': 'DEBT_REPAYMENT',
+        'amount': 1900000,
+        'allocations': [
+          {'debtEntryId': 'e1', 'amount': 1600000},
+          {'debtEntryId': 'e2', 'amount': 300000},
+        ],
+      });
+    });
+
+    test('danh sách khoản rỗng: không gửi allocations (trừ khoản cũ nhất trước)', () async {
+      use((o) => jsonBody(201, link()));
+      await pay.createForDebt(1000, choices: const []);
+      expect((adapter.requests.single.data as Map).containsKey('allocations'), isFalse);
+    });
+
+    test('khoản đã chọn không còn hợp lệ (422) → bảo tải lại và chọn lại', () async {
+      use((o) => jsonBody(422, {
+            'status': 422,
+            'detail': "A chosen debt is not open, is not the payer's, or is paid beyond what is left on it."
+          }));
+      expect(
+        pay.createForDebt(1000, choices: const [DebtChoice(debtEntryId: 'e1', amount: 1000)]),
+        throwsA(isA<ApiException>()
+            .having((e) => e.message, 'message', contains('Khoản nợ bạn chọn đã thay đổi'))),
+      );
+    });
+  });
+
+  group('xin gia hạn', () {
+    Map<String, dynamic> extJson({String status = 'PENDING', String? decisionNote}) => {
+          'id': 'x1',
+          'debtEntryId': 'e1',
+          'entryNumber': 'CN-e1',
+          'farmerProfileId': 'f1',
+          'farmerName': 'Quân',
+          'outstandingAmount': 1500000,
+          'dueDate': '2026-10-30',
+          'reasonCode': 'MAT_MUA',
+          'note': 'Lúa bị ngập',
+          'status': status,
+          'requestedAt': '2026-12-01T03:00:00Z',
+          'decidedAt': status == 'PENDING' ? null : '2026-12-02T03:00:00Z',
+          'decisionNote': decisionNote,
+        };
+
+    test('gửi đúng đường dẫn, mã lý do và mô tả đã cắt khoảng trắng', () async {
+      use((o) => jsonBody(201, extJson()));
+      final r = await repo.requestExtension('e1', 'MAT_MUA', '  Lúa bị ngập  ');
+
+      final req = adapter.requests.single;
+      expect(req.method, 'POST');
+      expect(req.path, '/api/me/debt-entries/e1/extension-requests');
+      expect(req.data, {'reasonCode': 'MAT_MUA', 'note': 'Lúa bị ngập'});
+      expect(r.isPending, isTrue);
+      expect(r.reasonCode, 'MAT_MUA');
+      expect(r.requestedAt.toUtc(), DateTime.utc(2026, 12, 1, 3));
+    });
+
+    for (final (detail, expected) in [
+      ('There is already an open extension request for this debt entry.', 'đã xin gia hạn khoản này rồi'),
+      ('A debt under dispute cannot be extended until the dispute is settled.', 'đang khiếu nại'),
+      ('Only a debt that still has money owed can be extended.', 'đã trả xong'),
+      ('The note must be 5 to 500 characters.', '5 đến 500 ký tự'),
+      ('The reason must be one of MAT_MUA, THIEN_TAI, KHO_KHAN or KHAC.', 'Không gửi được yêu cầu gia hạn'),
+    ]) {
+      test('422 "$detail" → tiếng Việt', () async {
+        use((o) => jsonBody(422, {'status': 422, 'detail': detail}));
+        expect(
+          repo.requestExtension('e1', 'MAT_MUA', 'Lúa bị ngập'),
+          throwsA(isA<ApiException>().having((e) => e.message, 'message', contains(expected))),
+        );
+      });
+    }
+
+    test('404 → không tìm thấy khoản nợ', () async {
+      use((o) => jsonBody(404, {'status': 404}));
+      expect(
+        repo.requestExtension('zz', 'KHAC', 'Lý do riêng'),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', 'Không tìm thấy khoản nợ.')),
+      );
+    });
+
+    test('danh sách lời xin của một khoản: lọc theo debtEntryId, đọc quyết định', () async {
+      use((o) => jsonBody(200, [
+            extJson(status: 'REJECTED', decisionNote: 'Đã gia hạn hai lần'),
+          ]));
+      final list = await repo.extensionRequests(debtEntryId: 'e1');
+
+      expect(adapter.requests.single.path, '/api/me/debt/extension-requests');
+      expect(adapter.requests.single.queryParameters, {'debtEntryId': 'e1'});
+      expect(list.single.isRejected, isTrue);
+      expect(list.single.decisionNote, 'Đã gia hạn hai lần');
+      expect(list.single.decidedAt?.toUtc(), DateTime.utc(2026, 12, 2, 3));
+    });
+
+    test('mọi mã lý do có nhãn tiếng Việt', () {
+      for (final c in ExtensionReason.codes) {
+        expect(ExtensionReason.label(c), isNot(c), reason: c);
+      }
+    });
   });
 
   group('nhãn trạng thái', () {
@@ -386,7 +505,7 @@ void main() {
       for (final t in ['CREDIT_SALE', 'PAYMENT', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'RETURN', 'REVERSAL']) {
         expect(DebtTransaction.label(t), isNot(t), reason: t);
       }
-      for (final a in ['DISPUTE', 'KEEP', 'ADJUST', 'CANCEL', 'CHANGE_DUE_DATE']) {
+      for (final a in ['DISPUTE', 'KEEP', 'ADJUST', 'CANCEL', 'CHANGE_DUE_DATE', 'ROLLOVER']) {
         expect(DebtAction.label(a), isNot(a), reason: a);
       }
     });

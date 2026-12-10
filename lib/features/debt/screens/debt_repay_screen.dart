@@ -12,24 +12,38 @@ import '../../../core/utils/money.dart';
 import '../../../shared/widgets/empty_data_widget.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
+import '../../orders/data/order_models.dart';
 import '../../orders/widgets/order_widgets.dart';
 import '../data/debt_models.dart';
 import '../providers/debt_providers.dart';
 import '../../payment/providers/payment_providers.dart';
 import '../../payment/widgets/payment_actions.dart';
 
-/// Trả nợ qua payOS: nhập số tiền, xem tiền sẽ trừ vào khoản nào, rồi sang
-/// màn quét QR. Backend luôn trừ vào khoản đến hạn sớm nhất trước (không chọn
-/// được từng khoản) nên màn này cho xem trước thay vì cho chọn.
+/// Cách trả nợ.
+enum RepayMode {
+  /// Nhập một số tiền, backend trừ vào khoản đến hạn sớm nhất trước.
+  oldestFirst,
+
+  /// Nông dân tự chọn khoản và số tiền trả cho từng khoản.
+  choose,
+}
+
+/// Trả nợ qua payOS, rồi sang màn quét QR. Hai cách: nhập một số tiền và xem trước
+/// tiền sẽ trừ vào khoản nào (khoản đến hạn sớm nhất trước), hoặc tự chọn khoản và số
+/// tiền cho từng khoản (tiền chỉ trừ vào đúng các khoản đó).
 class DebtRepayScreen extends ConsumerStatefulWidget {
   const DebtRepayScreen({
     super.key,
     this.initialAmount,
+    this.initialEntryId,
     @visibleForTesting this.previewDelay = const Duration(milliseconds: 500),
   });
 
-  /// Số tiền gợi ý ban đầu (ví dụ số còn nợ của khoản đang xem).
+  /// Số tiền gợi ý ban đầu cho cách "trừ khoản đến hạn trước".
   final int? initialAmount;
+
+  /// Mở từ chi tiết một khoản nợ: chọn sẵn khoản này với toàn bộ số còn nợ.
+  final String? initialEntryId;
   final Duration previewDelay;
 
   @override
@@ -40,6 +54,11 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
   late final TextEditingController _controller;
   Timer? _debounce;
   int? _previewAmount;
+  late RepayMode _mode;
+
+  /// Chế độ chọn khoản: số tiền nhập cho từng khoản (theo id khoản nợ).
+  final Map<String, TextEditingController> _picked = {};
+  bool _prefilled = false;
 
   @override
   void initState() {
@@ -48,14 +67,45 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
     _controller = TextEditingController(
         text: initial != null && initial > 0 ? '$initial' : '');
     _previewAmount = initial != null && initial > 0 ? initial : null;
+    _mode = widget.initialEntryId != null ? RepayMode.choose : RepayMode.oldestFirst;
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
+    for (final c in _picked.values) {
+      c.dispose();
+    }
     super.dispose();
   }
+
+  TextEditingController _pickedFor(String id) =>
+      _picked.putIfAbsent(id, TextEditingController.new);
+
+  void _setPicked(String id, int value) {
+    final c = _pickedFor(id);
+    c.text = '$value';
+    c.selection = TextSelection.collapsed(offset: c.text.length);
+    setState(() {});
+  }
+
+  /// Mở từ chi tiết khoản nợ: điền sẵn toàn bộ số còn nợ của khoản đó, một lần.
+  void _prefill(List<DebtEntrySummary> entries) {
+    if (_prefilled) return;
+    _prefilled = true;
+    final id = widget.initialEntryId;
+    if (id == null) return;
+    for (final e in entries) {
+      if (e.id == id && e.outstandingAmount.floor() > 0) {
+        _pickedFor(id).text = '${e.outstandingAmount.floor()}';
+      }
+    }
+  }
+
+  List<_ChoiceRow> _rows(List<DebtEntrySummary> entries) => [
+        for (final e in entries) _ChoiceRow.of(e, _picked[e.id]?.text ?? ''),
+      ];
 
   int? get _amount => int.tryParse(_controller.text);
 
@@ -149,6 +199,14 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              _ModeSwitch(
+                mode: _mode,
+                onChanged: (m) => setState(() => _mode = m),
+              ),
+              const SizedBox(height: 16),
+              if (_mode == RepayMode.choose)
+                ..._chooseSection()
+              else ...[
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -267,13 +325,14 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Nhập số tiền để xem khoản nợ nào sẽ được trừ. Tiền luôn trừ vào khoản đến hạn sớm nhất trước.',
+                          'Nhập số tiền để xem khoản nợ nào sẽ được trừ. Cách này trừ vào khoản đến hạn sớm nhất trước; muốn trả đúng khoản nào thì chọn "Chọn khoản nợ".',
                           style: AppTextStyles.bodySmall.copyWith(color: AppColors.primaryDark),
                         ),
                       ),
                     ],
                   ),
                 ),
+              ],
             ],
           ),
         ),
@@ -291,7 +350,9 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
           ),
           child: SafeArea(
             top: false,
-            child: SizedBox(
+            child: _mode == RepayMode.choose
+                ? _chooseSubmit()
+                : SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
                 key: const Key('repay_submit'),
@@ -315,6 +376,278 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Chế độ chọn khoản: danh sách khoản còn nợ, mỗi khoản một ô số tiền, và tổng trả.
+  List<Widget> _chooseSection() {
+    final entries = ref.watch(openDebtEntriesProvider);
+    return [
+      Text(
+        'Nhập số tiền trả cho từng khoản. Tiền chỉ trừ vào đúng các khoản bạn chọn.',
+        style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+      ),
+      const SizedBox(height: 12),
+      ...entries.when(
+        loading: () => const [
+          ShimmerLoadingWidget(height: 96, borderRadius: 18),
+          SizedBox(height: 12),
+          ShimmerLoadingWidget(height: 96, borderRadius: 18),
+        ],
+        error: (e, _) => [
+          ErrorRetryWidget(
+              error: e, onRetry: () => ref.invalidate(openDebtEntriesProvider)),
+        ],
+        data: (list) {
+          _prefill(list);
+          if (list.isEmpty) {
+            return [
+              Text('Bạn không còn khoản nợ nào để chọn.',
+                  key: const Key('choose_empty'),
+                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+            ];
+          }
+          final rows = _rows(list);
+          final total = rows.fold<int>(0, (sum, r) => sum + r.amount);
+          return [
+            for (final r in rows) ...[
+              _ChoiceTile(
+                row: r,
+                controller: _pickedFor(r.entry.id),
+                onChanged: () => setState(() {}),
+                onFull: () => _setPicked(r.entry.id, r.cap),
+              ),
+              const SizedBox(height: 10),
+            ],
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Tổng trả lần này',
+                      style: AppTextStyles.bodySmall
+                          .copyWith(color: AppColors.textSecondary)),
+                ),
+                Text(formatVnd(total),
+                    key: const Key('choose_total'),
+                    style: AppTextStyles.h4.copyWith(color: AppColors.primaryDark)),
+              ],
+            ),
+          ];
+        },
+      ),
+    ];
+  }
+
+  Widget _chooseSubmit() {
+    final list = ref.watch(openDebtEntriesProvider).valueOrNull ?? const [];
+    final rows = _rows(list);
+    final total = rows.fold<int>(0, (sum, r) => sum + r.amount);
+    final valid = total > 0 && rows.every((r) => r.problem == null);
+    final choices = [
+      for (final r in rows)
+        if (r.amount > 0) DebtChoice(debtEntryId: r.entry.id, amount: r.amount),
+    ];
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton.icon(
+        key: const Key('choose_submit'),
+        onPressed: valid
+            ? () => openPayosPayment(
+                  router: GoRouter.of(context),
+                  messenger: ScaffoldMessenger.of(context),
+                  start: () => ref
+                      .read(paymentLauncherProvider)
+                      .startDebtRepayment(total, choices: choices),
+                )
+            : null,
+        icon: const Icon(Icons.qr_code_2),
+        label: FittedBox(
+          child: Text(valid
+              ? 'Thanh toán ${formatVnd(total)} qua payOS'
+              : 'Thanh toán qua payOS'),
+        ),
+      ),
+    );
+  }
+}
+
+/// Chuyển giữa hai cách trả nợ.
+class _ModeSwitch extends StatelessWidget {
+  const _ModeSwitch({required this.mode, required this.onChanged});
+
+  final RepayMode mode;
+  final ValueChanged<RepayMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<RepayMode>(
+          key: const Key('repay_mode'),
+          showSelectedIcon: false,
+          // Cách đang chọn phải nhìn ra ngay.
+          style: SegmentedButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: AppColors.textSecondary,
+            selectedBackgroundColor: AppColors.primary,
+            selectedForegroundColor: Colors.white,
+            side: const BorderSide(color: AppColors.borderSubtle),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          ),
+          segments: const [
+            ButtonSegment(
+              value: RepayMode.oldestFirst,
+              icon: Icon(Icons.schedule_rounded, size: 18),
+              label: Text('Trừ khoản đến hạn trước',
+                  key: Key('repay_mode_oldest'), textAlign: TextAlign.center),
+            ),
+            ButtonSegment(
+              value: RepayMode.choose,
+              icon: Icon(Icons.checklist_rounded, size: 18),
+              label: Text('Chọn khoản nợ',
+                  key: Key('repay_mode_choose'), textAlign: TextAlign.center),
+            ),
+          ],
+          selected: {mode},
+          onSelectionChanged: (s) => onChanged(s.first),
+        ),
+      );
+}
+
+/// Một khoản nợ ở chế độ chọn khoản, với số tiền đang nhập và lỗi nếu có.
+class _ChoiceRow {
+  const _ChoiceRow(this.entry, this.text, this.amount, this.problem);
+
+  final DebtEntrySummary entry;
+  final String text;
+
+  /// Số tiền hợp lệ sẽ trả cho khoản này; 0 nếu bỏ trống hoặc sai.
+  final int amount;
+
+  /// Lỗi của số đang nhập; null = hợp lệ hoặc bỏ trống.
+  final String? problem;
+
+  /// Trả tối đa: số còn nợ, làm tròn xuống đồng (payOS chỉ nhận số nguyên).
+  int get cap => entry.outstandingAmount.floor();
+
+  factory _ChoiceRow.of(DebtEntrySummary e, String text) {
+    if (text.isEmpty) return _ChoiceRow(e, text, 0, null);
+    final n = int.tryParse(text);
+    final cap = e.outstandingAmount.floor();
+    if (n == null || n < 0) return _ChoiceRow(e, text, 0, 'Vui lòng nhập số tiền hợp lệ');
+    if (n > cap) return _ChoiceRow(e, text, 0, 'Không trả quá ${formatVnd(cap)} cho khoản này');
+    return _ChoiceRow(e, text, n, null);
+  }
+}
+
+class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
+    required this.row,
+    required this.controller,
+    required this.onChanged,
+    required this.onFull,
+  });
+
+  final _ChoiceRow row;
+  final TextEditingController controller;
+  final VoidCallback onChanged;
+  final VoidCallback onFull;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = row.entry;
+    final overdue = e.isOverdue && !e.isClosed;
+    final picked = row.amount > 0;
+    return Container(
+      key: Key('choose_entry_${e.id}'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: picked ? AppColors.primary : Colors.transparent,
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.045),
+              blurRadius: 14,
+              offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(e.orderNumber ?? e.entryNumber,
+                        style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Hạn ${formatDate(e.dueDate)}${overdue ? ' · quá hạn ${e.overdueDays} ngày' : ''}',
+                      style: AppTextStyles.caption.copyWith(
+                          color: overdue ? AppColors.debtOverdue : AppColors.textMuted,
+                          fontWeight: overdue ? FontWeight.w600 : null),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('Còn nợ',
+                      style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+                  Text(formatVnd(e.outstandingAmount),
+                      style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  key: Key('choose_amount_${e.id}'),
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(12),
+                  ],
+                  onChanged: (_) => onChanged(),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: 'Số tiền trả',
+                    suffixText: 'đ',
+                    // Ô chỉ nhận chữ số: đọc lại số có dấu chấm cho dễ nhìn.
+                    helperText: row.amount > 0 ? formatVnd(row.amount) : null,
+                    helperStyle: AppTextStyles.caption.copyWith(
+                        color: AppColors.primary, fontWeight: FontWeight.w600),
+                    errorMaxLines: 2,
+                    errorText: row.problem,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: TextButton(
+                  key: Key('choose_full_${e.id}'),
+                  onPressed: row.cap > 0 ? onFull : null,
+                  child: const Text('Trả hết'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

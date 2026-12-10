@@ -348,6 +348,34 @@ class OrderPayments {
       );
 }
 
+/// Một khoản nợ nông dân tự chọn để trả, với số tiền nguyên đồng trả cho khoản đó.
+class DebtChoice {
+  const DebtChoice({required this.debtEntryId, required this.amount});
+
+  final String debtEntryId;
+  final int amount;
+
+  Map<String, dynamic> toJson() => {'debtEntryId': debtEntryId, 'amount': amount};
+
+  static DebtChoice? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['debtEntryId'];
+    final amount = json['amount'];
+    if (id is! String || id.isEmpty || amount is! num || amount <= 0) return null;
+    return DebtChoice(debtEntryId: id, amount: amount.toInt());
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DebtChoice && other.debtEntryId == debtEntryId && other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(debtEntryId, amount);
+
+  @override
+  String toString() => 'DebtChoice($debtEntryId, $amount)';
+}
+
 /// Link thanh toán payOS vừa tạo.
 class PayOsLink {
   const PayOsLink({
@@ -551,6 +579,7 @@ class CreditSummary {
     required this.creditLimit,
     required this.availableCredit,
     required this.outstanding,
+    this.reserved = 0,
     this.paymentTermDays,
   });
 
@@ -558,6 +587,10 @@ class CreditSummary {
   final double creditLimit;
   final double availableCredit;
   final double outstanding;
+
+  /// Hạn mức đang giữ cho đơn mua chịu đã xác nhận nhưng chưa giao
+  /// (hạn mức − đang nợ − đang giữ = còn khả dụng).
+  final double reserved;
   final int? paymentTermDays;
 
   bool get isActive => status == 'ACTIVE';
@@ -567,6 +600,7 @@ class CreditSummary {
         creditLimit: asDoubleOr0(json['creditLimit']),
         availableCredit: asDoubleOr0(json['availableCredit']),
         outstanding: asDoubleOr0(json['outstandingReceivable']),
+        reserved: asDoubleOr0(json['reservedCredit']),
         paymentTermDays: asInt(json['paymentTermDays']),
       );
 }
