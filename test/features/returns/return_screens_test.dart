@@ -84,6 +84,18 @@ void main() {
   });
 
   group('Tạo yêu cầu trả hàng', () {
+    testWidgets('nút Chụp ảnh và Chọn từ máy nằm cùng hàng, có khoảng cách, không dính nhau', (tester) async {
+      await open(tester, '/orders/o1/return');
+      final camera = find.byKey(const Key('ret_evidence_camera'));
+      final gallery = find.byKey(const Key('ret_evidence_gallery'));
+      await tester.ensureVisible(gallery);
+      await tester.pumpAndSettle();
+      final a = tester.getRect(camera);
+      final b = tester.getRect(gallery);
+      expect(a.top, b.top);
+      expect(b.left - a.right, greaterThanOrEqualTo(8));
+    });
+
     testWidgets('thiếu ảnh: nhắc chọn ảnh và không gọi API', (tester) async {
       final h = await open(tester, '/orders/o1/return',
           setup: (h) => h.photos.next = null);
