@@ -307,6 +307,28 @@ void main() {
       expect(h.payments.calls, ['create:o9']);
     });
 
+    testWidgets('đơn gốc ghi nợ, hàng mới đắt hơn: không bắt trả payOS, chênh lệch cộng vào nợ khi đổi xong', (tester) async {
+      final h = await open(tester, '/exchanges/e1',
+          setup: (h) => h.exchanges.details['e1'] = oneTrip(
+              orderStatus: 'CONFIRMED', settlement: {'originalSettlement': 'CREDIT', 'paymentDueAt': null}));
+      expect(textOf(tester, 'exchange_status'), 'Đang chuẩn bị giao đổi');
+      expect(find.byKey(const Key('exchange_pay_card')), findsNothing);
+      expect(find.byKey(const Key('exchange_pay_difference')), findsNothing);
+      expect(find.textContaining('cộng vào nợ khi đổi xong'), findsOneWidget);
+      expect(h.payments.calls, isEmpty);
+    });
+
+    testWidgets('đơn gốc ghi nợ, không đổi được khi giao: nợ không đổi, không nhắc hoàn tiền payOS', (tester) async {
+      await open(tester, '/exchanges/e1',
+          setup: (h) => h.exchanges.details['e1'] = oneTrip(status: 'REJECTED', orderStatus: 'CANCELLED', settlement: {
+                'originalSettlement': 'CREDIT',
+                'doorDecidedByName': 'Chủ Cửa Hàng',
+                'doorFailureReason': 'Hàng cũ đã mở nắp',
+              }));
+      expect(find.textContaining('nợ của bạn không thay đổi'), findsOneWidget);
+      expect(find.textContaining('payOS'), findsNothing);
+    });
+
     testWidgets('đã trả: đang chuẩn bị giao đổi, nói về cuộc gọi video', (tester) async {
       await open(tester, '/exchanges/e1',
           setup: (h) => h.exchanges.details['e1'] = oneTrip(remaining: 0, orderStatus: 'CONFIRMED'));

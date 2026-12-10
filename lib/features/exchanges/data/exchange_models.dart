@@ -392,20 +392,27 @@ class ExchangeDetail {
 
   bool get atHome => method == ExchangeMethod.atHome;
 
-  /// Còn phải trả qua payOS cho đơn thay thế (đổi tại nhà, hàng mới đắt hơn).
-  double get remainingToPay => replacementOrder?.remainingToPay ?? 0;
+  /// Đơn gốc mua ghi nợ: hàng mới đắt hơn thì chênh lệch cộng vào nợ khi đổi xong, không trả qua payOS.
+  bool get onCredit => settlement?.originalSettlement == ExchangeOriginal.credit;
+
+  /// Còn phải trả qua payOS cho đơn thay thế (đổi tại nhà, hàng mới đắt hơn). Đơn ghi nợ: 0, vì phần còn lại
+  /// của đơn thay thế là nợ, không phải tiền phải trả trước.
+  double get remainingToPay => onCredit ? 0 : replacementOrder?.remainingToPay ?? 0;
+
+  /// Phần chênh lệch sẽ cộng vào nợ (đơn ghi nợ, hàng mới đắt hơn); 0 khi không có.
+  double get debtToAdd => onCredit ? (difference ?? 0).clamp(0, double.infinity).toDouble() : 0;
 
   /// Nhãn trạng thái: đổi tại nhà đã chốt thì nói tiếp đang chờ trả tiền hay đang giao (không có trạng thái riêng).
   String get progressLabel {
     final order = replacementOrder;
     if (oneTrip && status == ExchangeStatus.approved && order != null) {
-      return order.remainingToPay > 0 ? 'Chờ bạn thanh toán chênh lệch' : 'Đang chuẩn bị giao đổi';
+      return remainingToPay > 0 ? 'Chờ bạn thanh toán chênh lệch' : 'Đang chuẩn bị giao đổi';
     }
     if (oneTrip && status == ExchangeStatus.rejected && settlement?.doorFailureReason != null) {
       return 'Không đổi được khi giao';
     }
     if (status == ExchangeStatus.completed && atHome && order != null) {
-      if (order.remainingToPay > 0) return 'Chờ bạn thanh toán chênh lệch';
+      if (remainingToPay > 0) return 'Chờ bạn thanh toán chênh lệch';
       if (order.orderStatus != 'COMPLETED') return 'Đang giao hàng mới';
     }
     return ExchangeStatus.label(status);
@@ -419,12 +426,17 @@ class ExchangeDetail {
     if (one != null && one.oneTrip) {
       return switch (status) {
         ExchangeStatus.requested => 'Cửa hàng đang xem yêu cầu. Khi đồng ý, cửa hàng giao hàng mới và nhận hàng cũ trong cùng một chuyến.',
-        ExchangeStatus.approved when order != null && order.remainingToPay > 0 =>
+        ExchangeStatus.approved when order != null && remainingToPay > 0 =>
           'Hàng mới đắt hơn: vui lòng thanh toán phần chênh lệch trong 3 ngày để cửa hàng giao hàng. Quá hạn, yêu cầu tự huỷ.',
+        ExchangeStatus.approved when debtToAdd > 0 =>
+          'Hàng mới đắt hơn: phần chênh lệch được cộng vào nợ khi đổi xong, bạn không cần thanh toán trước. Cửa hàng sẽ '
+              'giao hàng mới và nhận hàng cũ trong cùng một chuyến; khi giao, nhân viên gọi video để cửa hàng kiểm tra hàng cũ.',
         ExchangeStatus.approved =>
           'Cửa hàng sẽ giao hàng mới và nhận hàng cũ trong cùng một chuyến. Khi giao, nhân viên gọi video để cửa hàng '
               'kiểm tra hàng cũ; hàng cũ phải còn nguyên như lúc mua.',
         ExchangeStatus.completed => 'Đã đổi xong tại nhà.',
+        ExchangeStatus.rejected when one.doorFailureReason != null && onCredit =>
+          'Hàng cũ chưa đạt khi kiểm tra nên chưa đổi. Hàng mới đã mang về cửa hàng; nợ của bạn không thay đổi.',
         ExchangeStatus.rejected when one.doorFailureReason != null =>
           'Hàng cũ chưa đạt khi kiểm tra nên chưa đổi. Hàng mới đã mang về cửa hàng; tiền bạn đã trả qua payOS sẽ được '
               'cửa hàng chuyển khoản hoàn.',
@@ -435,7 +447,7 @@ class ExchangeDetail {
       ExchangeStatus.approved => 'Cửa hàng đã đồng ý. Nhân viên cửa hàng sẽ đến lấy hàng cần đổi tại địa chỉ bạn chọn.',
       ExchangeStatus.readyToComplete =>
         'Đã kiểm tra xong. Cửa hàng sẽ chốt tiền chênh lệch rồi giao hàng mới tới bạn.',
-      ExchangeStatus.completed when order != null && order.remainingToPay > 0 =>
+      ExchangeStatus.completed when order != null && remainingToPay > 0 =>
         'Hàng mới đắt hơn hàng đổi lại. Vui lòng thanh toán phần chênh lệch để cửa hàng giao hàng.',
       ExchangeStatus.completed when order != null && order.orderStatus != 'COMPLETED' =>
         'Đã chốt đổi hàng. Cửa hàng đang chuẩn bị và giao hàng mới tới bạn.',
