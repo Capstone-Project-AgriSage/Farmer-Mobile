@@ -4,6 +4,7 @@ import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/products/screens/order_detail_screen.dart';
 
 import '../../helpers/app_harness.dart';
@@ -187,6 +188,59 @@ void main() {
       expect(h.orders.lastCheckout?.settlement, 'CREDIT');
       expect(h.location, '/orders/new');
       expect(h.payments.calls, isEmpty);
+    });
+
+    testWidgets('có vụ đang nhận đơn: hiện hạn trả dự kiến theo vụ thay cho số ngày', (tester) async {
+      final h = await openCheckout(tester, setup: (h) {
+        h.credit.credit = creditOf(term: 120);
+        h.credit.season = CurrentCropSeason(
+          cropSeasonId: 's1',
+          code: 'DX2627',
+          name: 'Đông Xuân 2026–2027',
+          expectedDueDate: DateTime(2027, 4, 14),
+          dueRule: 'SEASON',
+        );
+      });
+
+      expect(h.credit.seasonCalls, greaterThan(0));
+      expect(
+          find.text('Hạn mức còn lại 5.000.000đ · hạn trả dự kiến 14/04/2027 (Đông Xuân 2026–2027).'
+              '\nĐây là hạn dự kiến, theo hạn trả của vụ; hạn thật được tính khi cửa hàng giao hàng.'),
+          findsOneWidget);
+      expect(find.textContaining('trả trong 120 ngày'), findsNothing);
+    });
+
+    testWidgets('hạn bị giới hạn theo kỳ hạn (CAPPED): nói rõ cách tính', (tester) async {
+      await openCheckout(tester, setup: (h) {
+        h.credit.credit = creditOf();
+        h.credit.season = CurrentCropSeason(
+            name: 'Hè Thu 2027', expectedDueDate: DateTime(2027, 8, 1), dueRule: 'CAPPED');
+      });
+      expect(find.textContaining('hạn trả dự kiến 01/08/2027 (Hè Thu 2027)'), findsOneWidget);
+      expect(find.textContaining('trong giới hạn kỳ hạn của cửa hàng'), findsOneWidget);
+    });
+
+    testWidgets('không có vụ, tính theo kỳ hạn: hiện ngày dự kiến, không có tên vụ', (tester) async {
+      await openCheckout(tester, setup: (h) {
+        h.credit.credit = creditOf(term: 30);
+        h.credit.season = CurrentCropSeason(
+            expectedDueDate: DateTime(2027, 1, 9), dueRule: 'TERM_DAYS', termDays: 30);
+      });
+      expect(find.textContaining('hạn trả dự kiến 09/01/2027.'), findsOneWidget);
+      expect(find.textContaining('theo số ngày kỳ hạn của hạng tín dụng'), findsOneWidget);
+    });
+
+    testWidgets('không tải được vụ: vẫn mua ghi nợ được, quay về số ngày kỳ hạn', (tester) async {
+      final h = await openCheckout(tester, setup: (h) {
+        h.credit.credit = creditOf();
+        h.credit.seasonError = const ApiException(kind: ApiErrorKind.network, message: 'mạng');
+      });
+      expect(find.text('Hạn mức còn lại 5.000.000đ · trả trong 30 ngày.'), findsOneWidget);
+      await tapKey(tester, 'opt_credit');
+      await agree(tester);
+      await tester.tap(_submit);
+      await tester.pumpAndSettle();
+      expect(h.orders.lastCheckout?.settlement, 'CREDIT');
     });
 
     testWidgets('lỗi kiểm tra hạn mức: khoá ghi nợ, vẫn trả ngay được', (tester) async {

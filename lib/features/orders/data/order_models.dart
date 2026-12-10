@@ -604,3 +604,43 @@ class CreditSummary {
         paymentTermDays: asInt(json['paymentTermDays']),
       );
 }
+
+/// Vụ và hạn trả dự kiến mà một đơn mua chịu đặt hôm nay sẽ nhận
+/// (`GET /api/me/crop-seasons/current`). Chỉ là dự kiến: hạn thật tính khi cửa hàng giao hàng.
+class CurrentCropSeason {
+  const CurrentCropSeason({
+    required this.dueRule,
+    this.cropSeasonId,
+    this.code,
+    this.name,
+    this.expectedDueDate,
+    this.termDays,
+  });
+
+  final String? cropSeasonId;
+  final String? code;
+  final String? name;
+  final DateTime? expectedDueDate;
+
+  /// Cách tính hạn: SEASON, CAPPED, TERM_DAYS, MANUAL hoặc NONE (chưa có tín dụng).
+  final String dueRule;
+  final int? termDays;
+
+  /// Hạn được tính thế nào (như bản web); null khi không có gì để nói.
+  String? get ruleLabel => switch (dueRule) {
+        'SEASON' => 'theo hạn trả của vụ',
+        'CAPPED' => 'theo hạn trả của vụ, trong giới hạn kỳ hạn của cửa hàng',
+        'TERM_DAYS' => 'theo số ngày kỳ hạn của hạng tín dụng',
+        'MANUAL' => 'do cửa hàng chọn',
+        _ => null,
+      };
+
+  factory CurrentCropSeason.fromJson(Map<String, dynamic> json) => CurrentCropSeason(
+        cropSeasonId: json['cropSeasonId'] as String?,
+        code: json['code'] as String?,
+        name: json['name'] as String?,
+        expectedDueDate: asDate(json['expectedDueDate']),
+        dueRule: json['dueRule'] as String? ?? 'NONE',
+        termDays: asInt(json['termDays']),
+      );
+}

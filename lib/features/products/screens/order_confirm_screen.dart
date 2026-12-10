@@ -111,6 +111,22 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     return null;
   }
 
+  /// Hạn mức còn lại và hạn trả. Có hạn trả dự kiến theo vụ thì hiện ngày (như bản web);
+  /// chưa tải được thì quay về số ngày kỳ hạn.
+  static String _creditTerms(CreditSummary c, CurrentCropSeason? season) {
+    final limit = 'Hạn mức còn lại ${formatVnd(c.availableCredit)}';
+    final due = season?.expectedDueDate;
+    if (due != null) {
+      final name = season!.name?.trim() ?? '';
+      final rule = season.ruleLabel;
+      return '$limit · hạn trả dự kiến ${formatDate(due)}'
+          '${name.isEmpty ? '' : ' ($name)'}.'
+          '\nĐây là hạn dự kiến${rule == null ? '' : ', $rule'}; hạn thật được tính khi cửa hàng giao hàng.';
+    }
+    final term = c.paymentTermDays;
+    return '$limit${term == null ? '' : ' · trả trong $term ngày'}.';
+  }
+
   Future<void> _pickAddress(List<Address> list) async {
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -224,6 +240,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     final cartAsync = ref.watch(cartProvider).whenData((cart) => widget.cartItemIds == null ? cart : cart.selected(widget.cartItemIds!));
     final addresses = ref.watch(addressesProvider);
     final credit = ref.watch(myCreditProvider);
+    final season = ref.watch(myCurrentSeasonProvider).valueOrNull;
     final cart = cartAsync.valueOrNull;
 
     final address = _selectedAddress(addresses.valueOrNull ?? const []);
@@ -264,6 +281,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
             : RefreshIndicator(
                 onRefresh: () async {
                   ref.invalidate(myCreditProvider);
+                  ref.invalidate(myCurrentSeasonProvider);
                   ref.invalidate(addressesProvider);
                   await ref.read(cartProvider.notifier).refresh();
                 },
@@ -408,8 +426,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                             enabled: creditBlocker == null,
                             title: 'Mua ghi nợ',
                             subtitle: creditBlocker ??
-                                'Hạn mức còn lại ${formatVnd(credit.valueOrNull!.availableCredit)}'
-                                    '${credit.valueOrNull!.paymentTermDays == null ? '' : ' · trả trong ${credit.valueOrNull!.paymentTermDays} ngày'}.',
+                                _creditTerms(credit.valueOrNull!, season),
                             onTap: () => setState(
                                 () => _settlement = SettlementType.credit),
                           ),

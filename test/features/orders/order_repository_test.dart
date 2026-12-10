@@ -400,6 +400,34 @@ void main() {
       use((o) => jsonBody(500, problem(500, 'x')));
       await expectLater(credit.mine(), throwsA(isA<ApiException>()));
     });
+
+    test('vụ hiện tại: đọc tên vụ, hạn dự kiến (ngày không giờ) và cách tính', () async {
+      use((o) => jsonBody(200, {
+            'cropSeasonId': 's1',
+            'code': 'DX2627',
+            'name': 'Đông Xuân 2026–2027',
+            'harvestStart': '2027-02-01',
+            'harvestEnd': '2027-03-15',
+            'expectedDueDate': '2027-04-14',
+            'dueRule': 'SEASON',
+            'termDays': null,
+            'isEstimate': true,
+          }));
+      final s = await credit.currentSeason();
+
+      expect(adapter.requests.single.path, '/api/me/crop-seasons/current');
+      expect(s.name, 'Đông Xuân 2026–2027');
+      expect(s.expectedDueDate, DateTime(2027, 4, 14));
+      expect(s.dueRule, 'SEASON');
+      expect(s.ruleLabel, 'theo hạn trả của vụ');
+    });
+
+    test('vụ hiện tại khi chưa có tín dụng: không có ngày, không có câu giải thích', () async {
+      use((o) => jsonBody(200, {'dueRule': 'NONE', 'isEstimate': true}));
+      final s = await credit.currentSeason();
+      expect(s.expectedDueDate, isNull);
+      expect(s.ruleLabel, isNull);
+    });
   });
 
   test('nhãn trạng thái đơn và quyền huỷ/thanh toán', () {
