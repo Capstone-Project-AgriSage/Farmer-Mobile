@@ -73,6 +73,8 @@ Future<AppHarness> open(WidgetTester tester, String route,
 Future<void> tapKey(WidgetTester tester, String key) async {
   final f = find.byKey(Key(key));
   if (f.evaluate().isEmpty) {
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
   }
   await tester.ensureVisible(f);
@@ -105,10 +107,11 @@ Future<void> addFungicide(WidgetTester tester, {int quantity = 2, String? search
 }
 
 /// Chọn 2 bao lúa, 2 chai thuốc và nhập lý do.
-Future<void> fillForm(WidgetTester tester, {String reason = '  Cần thuốc trị nấm  '}) async {
+Future<void> fillForm(WidgetTester tester, {String reason = '  Cần thuốc trị nấm  ', bool withPhoto = true}) async {
   await tapKey(tester, 'exc_oi1_plus');
   await tapKey(tester, 'exc_oi1_plus');
   await addFungicide(tester);
+  if (withPhoto) await tapKey(tester, 'ret_evidence_camera');
   await tester.scrollUntilVisible(find.byKey(const Key('exc_reason')), 200,
       scrollable: find.byType(Scrollable).first);
   await tester.enterText(find.byKey(const Key('exc_reason')), reason);
@@ -116,6 +119,28 @@ Future<void> fillForm(WidgetTester tester, {String reason = '  Cần thuốc tr�
 }
 
 void main() {
+  testWidgets('missing exchange photo blocks submission, selected photo is uploaded', (tester) async {
+    final h = await open(tester, '/orders/o1/exchange');
+    await fillForm(tester, withPhoto: false);
+    await tapKey(tester, 'exc_submit');
+    expect(h.exchanges.creates, isEmpty);
+    await tapKey(tester, 'ret_evidence_camera');
+    await tapKey(tester, 'exc_submit');
+    expect(h.returns.lastEvidencePhoto, isNotNull);
+    expect(h.exchanges.creates.single.evidenceImageUrl, 'https://proof.test/evidence.jpg');
+  });
+
+  testWidgets('stock rejection keeps the picker open and does not add a replacement', (tester) async {
+    final h = await open(tester, '/orders/o1/exchange');
+    h.exchanges.stockError = const ApiException(kind: ApiErrorKind.businessRule, message: 'Kho không đủ hàng thay thế.');
+    await addFungicide(tester);
+    expect(find.text('Kho không đủ hàng thay thế.'), findsOneWidget);
+    expect(find.byKey(const Key('exc_pick_add')), findsOneWidget);
+    h.exchanges.stockError = null;
+    await tapKey(tester, 'exc_pick_add');
+    expect(find.byKey(const Key('exc_pick_add')), findsNothing);
+  });
+
   testWidgets('picker invalidates an open product and ignores a stale add callback', (tester) async {
     final catalog = FakeCatalogRepository()
       ..all = [product('p2'), product('p3')]
@@ -216,6 +241,7 @@ void main() {
         await tapKey(tester, 'exc_add_replacement');
         await tapKey(tester, 'exc_product_p3');
         await tapKey(tester, 'exc_pick_add');
+        await tapKey(tester, 'ret_evidence_camera');
         await tester.enterText(find.byKey(const Key('exc_reason')), 'Partial exchange');
         await tapKey(tester, 'exc_submit');
         expect(h.exchanges.creates.single.replacements.map((r) => r.toJson()), [

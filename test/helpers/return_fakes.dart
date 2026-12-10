@@ -224,6 +224,11 @@ class FakeReturnRepository extends ReturnRepository {
   Object? cancelError;
   Future<void>? createGate;
   XFile? lastEvidencePhoto;
+  @override
+  Future<String> uploadEvidence(XFile photo) async {
+    lastEvidencePhoto = photo;
+    return 'https://proof.test/evidence.jpg';
+  }
 
   ({
     String orderId,

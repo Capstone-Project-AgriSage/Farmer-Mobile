@@ -1,4 +1,8 @@
 import 'dart:convert';
+import 'package:image_picker/image_picker.dart';
+import '../../ai_doctor/data/diagnosis_repository.dart';
+import '../../returns/data/return_repository.dart';
+import '../../returns/widgets/evidence_photo_field.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +48,9 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
   final List<ReplacementChoice> _replacements = [];
   bool _submitting = false;
   bool _showReasonError = false;
+  XFile? _evidencePhoto;
+  String? _evidenceUrl;
+  bool _showEvidenceError = false;
   String? _error;
 
   /// Lần gửi trước: cùng nội dung thì dùng lại khoá, để bấm gửi lại sau lỗi mạng không tạo yêu cầu thứ hai.
@@ -154,6 +161,16 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
         ref.watch(orderDetailProvider(widget.orderId));
         final excluded = _excludedProducts();
         return ReplacementPickerSheet(
+          validate: (choice) async {
+            final candidate = List<ReplacementChoice>.of(_replacements);
+            final at = candidate.indexWhere((r) => r.key == choice.key);
+            if (at < 0) { candidate.add(choice); }
+            else { candidate[at] = candidate[at].withQuantity(candidate[at].quantity + choice.quantity); }
+            if (candidate.any((r) => r.quantity > maxReplacementQuantity)) {
+              throw const ApiException(kind: ApiErrorKind.validation, message: 'Số lượng vượt giới hạn. Vui lòng giảm số lượng.');
+            }
+            await ref.read(exchangeRepositoryProvider).checkReplacements(widget.orderId, candidate);
+          },
           maxQuantity: maxReplacementQuantity,
           excludedProductIds: excluded ?? const {},
           selectionAllowed: excluded != null,
@@ -185,6 +202,29 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
         }
       });
 
+  Future<void> _pickEvidence(PhotoSource source) async {
+    try {
+      final photo = await ref.read(photoPickerProvider).pick(source);
+      if (photo == null || !mounted) return;
+      final problem = DiagnosisRepository.validatePhoto(photo);
+      if (problem != null) {
+        setState(() => _error = problem);
+        return;
+      }
+      setState(() {
+        _evidencePhoto = XFile(photo.path, name: photo.name);
+        _evidenceUrl = null;
+        _showEvidenceError = false;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _error = 'Không mở được máy ảnh hoặc thư viện. Vui lòng thử lại.');
+      }
+    }
+  }
+
   Future<void> _submit(Returnable r) async {
     if (_submitting) return;
     setState(_removeExcludedReplacements);
@@ -196,6 +236,10 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
         _showReasonError = true;
         _error = null;
       });
+      return;
+    }
+    if (_evidencePhoto == null) {
+      setState(() { _showEvidenceError = true; _error = 'Vui lòng chụp hoặc chọn ảnh tình trạng hàng đổi.'; });
       return;
     }
     final lines = <ReturnLineRequest>[];
@@ -220,29 +264,33 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
     final bank = _atHome && refundMethod == ExchangeRefundMethod.bankTransfer
         ? ExchangeRefundBank(bankName: _bankName.text, accountNumber: _bankAccount.text, accountHolder: _bankHolder.text)
         : null;
-    final signature = jsonEncode(ExchangeRepository.body(
-      orderId: widget.orderId,
-      requestKey: '',
-      reason: reason,
-      lines: lines,
-      replacements: replacements,
-      method: method,
-      pickupAddressId: addressId,
-      refundMethod: refundMethod,
-      refundBank: bank,
-    ));
-    if (_attempt?.signature != signature) {
-      _attempt = (signature: signature, key: newRequestKey());
-    }
 
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
+      _evidenceUrl ??= await ref.read(returnRepositoryProvider).uploadEvidence(_evidencePhoto!);
+      final signature = jsonEncode(ExchangeRepository.body(
+        orderId: widget.orderId,
+        requestKey: '',
+        evidenceImageUrl: _evidenceUrl,
+        reason: reason,
+        lines: lines,
+        replacements: replacements,
+        method: method,
+        pickupAddressId: addressId,
+        refundMethod: refundMethod,
+        refundBank: bank,
+      ));
+      if (_attempt?.signature != signature) {
+        _attempt = (signature: signature, key: newRequestKey());
+      }
+
       final created = await ref.read(exchangeRepositoryProvider).create(
             orderId: widget.orderId,
             requestKey: _attempt!.key,
+            evidenceImageUrl: _evidenceUrl,
             reason: reason,
             lines: lines,
             replacements: replacements,
@@ -389,6 +437,14 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
               ),
               const SizedBox(height: 20),
               const _StepTitle('3. Lý do đổi hàng'),
+              EvidencePhotoField(
+                action: 'đổi', photo: _evidencePhoto, enabled: !_submitting,
+                showError: _showEvidenceError,
+                onCamera: () => _pickEvidence(PhotoSource.camera),
+                onGallery: () => _pickEvidence(PhotoSource.gallery),
+                onRemove: () => setState(() { _evidencePhoto = null; _evidenceUrl = null; }),
+              ),
+              const SizedBox(height: 16),
               TextField(
                 key: const Key('exc_reason'),
                 controller: _reason,

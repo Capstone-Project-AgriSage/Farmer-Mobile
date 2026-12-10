@@ -16,11 +16,13 @@ class ReplacementPickerSheet extends ConsumerStatefulWidget {
     required this.maxQuantity,
     this.excludedProductIds = const {},
     this.selectionAllowed = true,
+    this.validate,
   });
 
   final int maxQuantity;
   final Set<String> excludedProductIds;
   final bool selectionAllowed;
+  final Future<void> Function(ReplacementChoice)? validate;
 
   @override
   ConsumerState<ReplacementPickerSheet> createState() => _ReplacementPickerSheetState();
@@ -41,6 +43,8 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
   String? _detailError;
   Packaging? _packaging;
   int _quantity = 1;
+  bool _adding = false;
+  String? _addError;
 
   @override
   void initState() {
@@ -329,7 +333,8 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
 
     return Column(
       children: [
-        _header(p.name, onBack: _back),
+        _header(p.name, onBack: _adding ? null : _back),
+        if (_addError != null) Padding(padding: const EdgeInsets.all(12), child: Text(_addError!, style: const TextStyle(color: AppColors.statusError))),
         Expanded(child: body),
         SafeArea(
           top: false,
@@ -339,22 +344,31 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
               width: double.infinity,
               child: ElevatedButton(
                 key: const Key('exc_pick_add'),
-                onPressed: d == null || _packaging == null || !widget.selectionAllowed ||
+                onPressed: _adding || d == null || _packaging == null || !widget.selectionAllowed ||
                         widget.excludedProductIds.contains(p.id) || widget.excludedProductIds.contains(d.id)
                     ? null
-                    : () {
+                    : () async {
                         if (!widget.selectionAllowed || widget.excludedProductIds.contains(p.id) ||
                             widget.excludedProductIds.contains(d.id)) {
                           return;
                         }
-                        Navigator.of(context).pop(ReplacementChoice(
+                        final choice = ReplacementChoice(
                           storeProductId: d.id,
                           productName: d.name,
                           packaging: _packaging!,
                           quantity: _quantity,
-                        ));
+                        );
+                        setState(() { _adding = true; _addError = null; });
+                        try {
+                          await widget.validate?.call(choice);
+                          if (!context.mounted || !mounted) return;
+                          if (!widget.selectionAllowed || widget.excludedProductIds.contains(choice.storeProductId)) return;
+                          Navigator.of(context).pop(choice);
+                        } catch (e) {
+                          if (mounted) setState(() => _addError = ApiException.from(e).message);
+                        } finally { if (mounted) setState(() => _adding = false); }
                       },
-                child: const Text('Thêm vào hàng muốn nhận'),
+                child: Text(_adding ? 'Đang kiểm tra tồn...' : 'Thêm vào hàng muốn nhận'),
               ),
             ),
           ),

@@ -92,6 +92,7 @@ Future<void> fillForm(WidgetTester tester, {int bags = 2}) async {
   await tester.pump();
   await tester.tap(find.byKey(const Key('exc_pick_add')));
   await tester.pumpAndSettle();
+  await tapKey(tester, 'ret_evidence_camera');
   await typeKey(tester, 'exc_reason', 'Cần thuốc trị nấm');
 }
 
@@ -168,6 +169,9 @@ void main() {
       final h = await open(tester, '/orders/o1/exchange');
       expect(find.byKey(const Key('exc_method_drop_off')), findsNothing);
       await fillForm(tester);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.textContaining('trong cùng một chuyến'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.textContaining('trong cùng một chuyến'), findsOneWidget);
       expect(find.textContaining('nhân viên làm thủ tục tại quầy'), findsOneWidget);
       await submit(tester);
