@@ -70,6 +70,7 @@ class Packaging {
     this.symbol,
     this.packagingName,
     this.price,
+    this.availableQuantity,
   });
 
   final String id;
@@ -79,6 +80,7 @@ class Packaging {
   final int conversionToBase;
   final bool isBaseUnit;
   final double? price;
+  final int? availableQuantity;
 
   bool get isPurchasable => price != null;
 
@@ -95,6 +97,7 @@ class Packaging {
         conversionToBase: asInt(json['conversionToBase']) ?? 1,
         isBaseUnit: json['isBaseUnit'] as bool? ?? false,
         price: asDouble(json['price']),
+        availableQuantity: asInt(json['availableQuantity']),
       );
 }
 
@@ -200,6 +203,7 @@ class CartLine {
     this.unavailableReason,
     this.stockStatus,
     this.stockNote,
+    this.availableQuantity,
   });
 
   final String id;
@@ -220,9 +224,10 @@ class CartLine {
 
   /// Câu server viết sẵn cho dòng thiếu hàng, ví dụ "Cửa hàng chỉ còn đủ 2 Hộp 6 chai."
   final String? stockNote;
+  final int? availableQuantity;
 
   /// Dòng còn bán nhưng cửa hàng không đủ hàng: server sẽ từ chối đặt đơn.
-  bool get isShortOfStock => isAvailable && stockStatus != null && stockStatus != 'ENOUGH';
+  bool get isShortOfStock => isAvailable && ((availableQuantity != null && quantity > availableQuantity!) || (stockStatus != null && stockStatus != 'ENOUGH'));
 
   factory CartLine.fromJson(Map<String, dynamic> json) => CartLine(
         id: json['id'] as String,
@@ -239,6 +244,7 @@ class CartLine {
         unavailableReason: json['unavailableReason'] as String?,
         stockStatus: json['stockStatus'] as String?,
         stockNote: json['stockNote'] as String?,
+        availableQuantity: asInt(json['availableQuantity']),
       );
 }
 
