@@ -59,14 +59,25 @@ class DebtRepository {
         return PagedResult.fromJson(res.data!, DebtEntrySummary.fromJson);
       });
 
+  /// Các trạng thái của khoản còn phải trả. "Đã điều chỉnh" là khoản cửa hàng đã giảm bớt:
+  /// thường vẫn còn tiền nợ, nên vẫn là khoản cần trả.
+  static const unpaidStatuses = [
+    DebtStatus.open,
+    DebtStatus.partiallyPaid,
+    DebtStatus.disputed,
+    DebtStatus.adjusted,
+  ];
+
   /// Vài khoản nợ chưa trả mới phát sinh nhất, cho màn tổng quan.
   Future<List<DebtEntrySummary>> upcoming({int limit = 5}) async {
     final pages = await Future.wait([
-      for (final s in [DebtStatus.open, DebtStatus.partiallyPaid, DebtStatus.disputed])
-        entries(size: limit, status: s),
+      for (final s in unpaidStatuses) entries(size: limit, status: s),
     ]);
-    final all = [for (final p in pages) ...p.items]
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final all = [
+      for (final p in pages)
+        for (final e in p.items)
+          if (!e.isClosed) e,
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return all.take(limit).toList();
   }
 
