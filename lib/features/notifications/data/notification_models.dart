@@ -112,6 +112,10 @@ class AppNotification {
         return id == null ? '/debt' : '/debt/$id';
       case 'CREDIT_PROFILE':
         return '/debt';
+      // Nhắc nợ theo mốc (sắp đến hạn, đến hạn, quá hạn): gom mọi khoản cùng hạn trả, nên id là
+      // tài khoản nợ chứ không phải một khoản; mở màn công nợ.
+      case 'DEBT_ACCOUNT':
+        return '/debt';
       case 'SALES_RETURN':
         return id == null ? '/returns' : '/returns/$id';
       case 'REFUND':
