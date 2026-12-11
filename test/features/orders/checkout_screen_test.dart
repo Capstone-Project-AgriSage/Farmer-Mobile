@@ -343,4 +343,16 @@ void main() {
     expect(find.text('Giỏ hàng đang trống, chưa có gì để đặt.'), findsOneWidget);
     expect(_submit, findsNothing);
   });
+
+  testWidgets('tồn vừa hết khi đang xác nhận: không tạo đơn hoặc mở thanh toán', (tester) async {
+    final h = await openCheckout(tester);
+    await agree(tester);
+    h.cart.cart = cartOf([line('a', quantity: 2, availableQuantity: 0, stockStatus: 'OUT_OF_STOCK')]);
+    await tester.tap(_submit);
+    await tester.pumpAndSettle();
+    expect(h.orders.calls, isNot(contains('checkout')));
+    expect(h.payments.calls, isEmpty);
+    expect(find.text('Xác nhận đặt hàng'), findsOneWidget);
+    expect(find.textContaining('Giỏ có sản phẩm hết hàng hoặc vượt tồn'), findsOneWidget);
+  });
 }

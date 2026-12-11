@@ -179,7 +179,7 @@ class CartNotifier extends AsyncNotifier<Cart> {
       state = AsyncData(await call());
     } on ApiException catch (e) {
       // Dòng đã bị xoá/đặt hàng ở thiết bị khác: đồng bộ lại rồi báo lỗi.
-      if (e.kind == ApiErrorKind.notFound) {
+      if (e.kind == ApiErrorKind.notFound || e.statusCode == 422) {
         state = await AsyncValue.guard(_repo.get);
       }
       rethrow;

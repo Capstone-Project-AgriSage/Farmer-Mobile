@@ -164,6 +164,14 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     // Sau `router.go` màn này bị huỷ nên không dùng `ref` được nữa: lấy sẵn.
     final launcher = ref.read(paymentLauncherProvider);
     try {
+      await ref.read(cartProvider.notifier).refresh();
+      if (!mounted) return;
+      final current = ref.read(cartProvider).asData?.value;
+      final fresh = widget.cartItemIds == null ? current : current?.selected(widget.cartItemIds!);
+      if (fresh == null || !fresh.canCheckout || fresh.lines.length != cart.lines.length) {
+        throw const ApiException(kind: ApiErrorKind.businessRule, message: 'Giỏ có sản phẩm hết hàng hoặc vượt tồn. Vui lòng quay lại giỏ để kiểm tra.');
+      }
+      cart = fresh;
       final order = await ref.read(orderRepositoryProvider).checkout(
             settlementType:
                 _resolveSettlement(ref.read(myCreditProvider), cart.subtotal),

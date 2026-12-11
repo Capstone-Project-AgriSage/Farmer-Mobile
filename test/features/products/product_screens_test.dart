@@ -330,6 +330,24 @@ void main() {
       expect(tester.widget<IconButton>(find.byKey(const Key('qty_minus'))).onPressed, isNull);
     });
 
+    testWidgets('hiện số còn mua theo quy cách; không tăng quá tồn và hết hàng thì khoá mua', (tester) async {
+      await open(tester, '/products/p1', setup: (h) => seedDetail(h,
+          json: detailJson(packagings: [
+            {'id': 'kg', 'unitName': 'Kilogram', 'symbol': 'kg', 'conversionToBase': 1, 'isBaseUnit': true, 'price': 32000, 'availableQuantity': 2},
+            {'id': 'bao', 'unitName': 'Bao', 'packagingName': 'Bao 25 kg', 'conversionToBase': 25, 'isBaseUnit': false, 'price': 780000, 'availableQuantity': 0},
+          ])));
+      expect(find.textContaining('Còn 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('qty_plus')));
+      await tester.pumpAndSettle();
+      expect(_qty(tester, find.byType(Scaffold).first), 2);
+      expect(tester.widget<IconButton>(find.byKey(const Key('qty_plus'))).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('pack_bao')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Hết hàng'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('add_to_cart'))).onPressed, isNull);
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('buy_now'))).onPressed, isNull);
+    });
+
     testWidgets('đang thêm: nút khoá, bấm đúp chỉ gửi một lần', (tester) async {
       final gate = Completer<void>();
       final h = await open(tester, '/products/p1', setup: (h) {
@@ -428,6 +446,33 @@ void main() {
     });
     Finder lineTile(String id) => find.byKey(Key('cart_line_$id'));
     Finder inLine(String id, Key key) => find.descendant(of: lineTile(id), matching: find.byKey(key));
+
+    testWidgets('hết hàng sau khi thêm: mở lại app cập nhật giỏ, giữ dòng và khoá đặt hàng', (tester) async {
+      final h = await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([
+        line('a', availableQuantity: 2),
+      ]));
+      expect(find.textContaining('Còn 2'), findsOneWidget);
+      h.cart.cart = cartOf([line('a', availableQuantity: 0, stockStatus: 'OUT_OF_STOCK')]);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(lineTile('a'), findsOneWidget);
+      expect(find.textContaining('Hết hàng'), findsOneWidget);
+      expect(tester.widget<IconButton>(inLine('a', const Key('qty_plus'))).onPressed, isNull);
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNull);
+    });
+
+    testWidgets('kiểm tra lại khi bấm đặt hàng: tồn vừa hết thì ở lại giỏ', (tester) async {
+      final h = await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([
+        line('a', availableQuantity: 2),
+      ]));
+      h.cart.cart = cartOf([line('a', availableQuantity: 0, stockStatus: 'OUT_OF_STOCK')]);
+      await tester.tap(find.byKey(const Key('cart_checkout')));
+      await tester.pumpAndSettle();
+      expect(h.location, '/cart');
+      expect(h.orders.calls, isNot(contains('checkout')));
+      expect(find.textContaining('Hết hàng'), findsOneWidget);
+    });
 
     testWidgets('mở giỏ luôn tải lại từ server (giá mới nhất)', (tester) async {
       final h = await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([line('a')]));

@@ -79,7 +79,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       bottomNavigationBar: product == null
           ? null
           : _BottomBar(
-              enabled: selected != null,
+              enabled: selected != null && (selected.availableQuantity == null || selected.availableQuantity! > 0),
+              maxQuantity: (selected?.availableQuantity ?? CartRepository.maxQuantity).clamp(1, CartRepository.maxQuantity).toInt(),
               unitPrice: selected?.price,
               quantity: _quantity,
               adding: _adding,
@@ -96,6 +97,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   Future<void> _buyNow(ProductDetail product) async {
     final packaging = _selectedOf(product);
     if (packaging == null || _adding || _buying) return;
+    if (packaging.availableQuantity != null && _quantity > packaging.availableQuantity!) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(packaging.availableQuantity == 0 ? 'Hết hàng theo quy cách này.' : 'Chỉ còn mua được ${packaging.availableQuantity} ${packaging.label}.')));
+      return;
+    }
     setState(() => _buying = true);
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
@@ -152,6 +157,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       if (mounted) setState(() => _quantity = 1);
       router.push(onlyThis ? '${AppRoutes.orderConfirm}?buyNow=1' : AppRoutes.orderConfirm);
     } on ApiException catch (e) {
+      if (e.statusCode == 422) ref.invalidate(productDetailProvider(widget.productId));
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _buying = false);
@@ -161,6 +167,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   Future<void> _addToCart(ProductDetail product) async {
     final packaging = _selectedOf(product);
     if (packaging == null || _adding || _buying) return;
+    if (packaging.availableQuantity != null && _quantity > packaging.availableQuantity!) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(packaging.availableQuantity == 0 ? 'Hết hàng theo quy cách này.' : 'Chỉ còn mua được ${packaging.availableQuantity} ${packaging.label}.')));
+      return;
+    }
     setState(() => _adding = true);
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
@@ -182,6 +192,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         ));
       if (mounted) setState(() => _quantity = 1);
     } on ApiException catch (e) {
+      if (e.statusCode == 422) ref.invalidate(productDetailProvider(widget.productId));
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _adding = false);
@@ -284,6 +295,11 @@ class _DetailBody extends StatelessWidget {
                   Text('Chưa có giá bán',
                       key: const Key('detail_no_price'),
                       style: AppTextStyles.h3.copyWith(color: AppColors.textMuted)),
+                if (selected?.availableQuantity != null) ...[
+                  const SizedBox(height: 8),
+                  Text(selected!.availableQuantity == 0 ? 'Hết hàng theo quy cách này' : 'Còn ${selected.availableQuantity} ${selected.label} có thể mua',
+                    key: const Key('detail_stock'), style: AppTextStyles.bodyMedium.copyWith(color: selected.availableQuantity == 0 ? AppColors.statusError : AppColors.primary)),
+                ],
                 if (selected != null && !selected.isBaseUnit && base != null) ...[
                   const SizedBox(height: 6),
                   Row(
@@ -462,6 +478,7 @@ enum _BuyNowChoice { onlyThis, withCart }
 class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.enabled,
+    required this.maxQuantity,
     required this.unitPrice,
     required this.quantity,
     required this.adding,
@@ -472,6 +489,7 @@ class _BottomBar extends StatelessWidget {
   });
 
   final bool enabled;
+  final int maxQuantity;
   final double? unitPrice;
   final int quantity;
   final bool adding;
@@ -506,7 +524,7 @@ class _BottomBar extends StatelessWidget {
               children: [
                 QuantityStepper(
                   value: quantity,
-                  max: CartRepository.maxQuantity,
+                  max: maxQuantity,
                   enabled: enabled && !busy,
                   onChanged: onQuantity,
                   // Màn hẹp (≤ 360): thu gọn để phần tạm tính không bị chật.
@@ -540,7 +558,7 @@ class _BottomBar extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     key: const Key('add_to_cart'),
-                    onPressed: (enabled && !busy) ? onAdd : null,
+                    onPressed: (enabled && quantity <= maxQuantity && !busy) ? onAdd : null,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 50),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -562,7 +580,7 @@ class _BottomBar extends StatelessWidget {
                 Expanded(
                   child: ElevatedButton.icon(
                     key: const Key('buy_now'),
-                    onPressed: (enabled && !busy) ? onBuyNow : null,
+                    onPressed: (enabled && quantity <= maxQuantity && !busy) ? onBuyNow : null,
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size(0, 50),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
