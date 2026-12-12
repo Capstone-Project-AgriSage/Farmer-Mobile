@@ -27,6 +27,7 @@ DebtEntrySummary entryOf(
   DateTime? due,
   bool overdue = false,
   int overdueDays = 0,
+  double? reduced,
 }) =>
     DebtEntrySummary(
       id: id,
@@ -34,7 +35,8 @@ DebtEntrySummary entryOf(
       orderNumber: 'DH-$id',
       originalAmount: original,
       totalPaid: paid,
-      outstandingAmount: outstanding ?? original - paid,
+      reducedAmount: reduced,
+      outstandingAmount: outstanding ?? original - paid - (reduced ?? 0),
       dueDate: due ?? DateTime(2026, 10, 30),
       isOverdue: overdue,
       overdueDays: overdueDays,

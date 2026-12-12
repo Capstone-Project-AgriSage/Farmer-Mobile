@@ -279,6 +279,13 @@ void main() {
       expect(find.byKey(const Key('debts_load_more')), findsNothing);
     });
 
+    testWidgets('khoản được giảm (trả hàng, giảm nợ): hiện số đã giảm', (tester) async {
+      await open(tester, '/debt/list',
+          setup: (h) => seed(h, [entryOf('a', status: 'PARTIALLY_PAID', paid: 500000, reduced: 300000), entryOf('b')]));
+      expect(find.text('Đã giảm 300.000đ (trả hàng, giảm nợ, xóa nợ)'), findsOneWidget);
+      expect(find.byKey(const Key('debt_entry_reduced')), findsOneWidget, reason: 'khoản b không được giảm');
+    });
+
     testWidgets('bấm khoản nợ mở chi tiết', (tester) async {
       await open(tester, '/debt/list', setup: (h) => seed(h, [entryOf('a')]));
       await tester.tap(find.byKey(const Key('debt_a')));
@@ -305,6 +312,25 @@ void main() {
       expect(find.text('−500.000đ'), findsOneWidget);
       expect(find.byKey(const Key('debt_dispute')), findsOneWidget);
       expect(find.byKey(const Key('debt_pay')), findsOneWidget);
+    });
+
+    testWidgets('nợ gốc = đã trả + đã giảm + còn nợ', (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = DebtEntryDetail.fromJson(entryDetailJson('a', status: 'PARTIALLY_PAID', paid: 500000)
+          ..['reducedAmount'] = 300000
+          ..['outstandingAmount'] = 1200000);
+      });
+      expect(textOf(tester, 'debt_amount'), '1.200.000đ');
+      expect(find.text('Đã giảm (trả hàng, giảm nợ, xóa nợ)'), findsOneWidget);
+      expect(find.text('300.000đ'), findsOneWidget);
+      expect(find.text('Còn nợ'), findsOneWidget);
+    });
+
+    testWidgets('không được giảm: không có dòng đã giảm', (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = detailOf('a', status: 'PARTIALLY_PAID', paid: 500000);
+      });
+      expect(find.byKey(const Key('debt_reduced')), findsNothing);
     });
 
     testWidgets('đơn nhận khi đổi hàng: nói rõ giá trị hàng đổi lại được trừ trước rồi mới ghi nợ', (tester) async {
