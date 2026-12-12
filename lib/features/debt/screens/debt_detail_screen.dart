@@ -226,6 +226,10 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
                       InfoRow('Giá trị ghi nợ', formatVnd(d.originalAmount)),
                       InfoRow('Đã trả', formatVnd(d.totalPaid),
                           valueColor: d.totalPaid > 0 ? AppColors.statusSuccess : null),
+                      if (d.reduced > 0)
+                        InfoRow('Đã giảm (trả hàng, giảm nợ, xóa nợ)', formatVnd(d.reduced),
+                            key: const Key('debt_reduced')),
+                      InfoRow('Còn nợ', formatVnd(d.outstandingAmount)),
                     ],
                   ),
                 ),
