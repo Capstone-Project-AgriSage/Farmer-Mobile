@@ -48,12 +48,12 @@ void main() {
 
   group('formatVnd', () {
     test('nhóm hàng nghìn bằng dấu chấm, làm tròn, có đ', () {
-      expect(formatVnd(0), '0đ');
-      expect(formatVnd(5500), '5.500đ');
-      expect(formatVnd(485000), '485.000đ');
-      expect(formatVnd(1319000), '1.319.000đ');
-      expect(formatVnd(115000.4), '115.000đ');
-      expect(formatVnd(99.6), '100đ');
+      expect(formatVnd(0), '0 đ');
+      expect(formatVnd(5500), '5.500 đ');
+      expect(formatVnd(485000), '485.000 đ');
+      expect(formatVnd(1319000), '1.319.000 đ');
+      expect(formatVnd(115000.4), '115.000 đ');
+      expect(formatVnd(99.6), '100 đ');
     });
   });
 

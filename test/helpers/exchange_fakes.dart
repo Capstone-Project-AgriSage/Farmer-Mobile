@@ -7,8 +7,8 @@ import 'package:farmer_mobile/features/returns/data/return_models.dart';
 
 import 'return_fakes.dart';
 
-/// Phản hồi `GET /api/me/exchanges/{id}`. Mặc định: đổi 1 bao lúa ST25 (780.000đ) lấy
-/// 2 chai thuốc (2 × 450.000đ), chưa kiểm tra nên chưa có chênh lệch.
+/// Phản hồi `GET /api/me/exchanges/{id}`. Mặc định: đổi 1 bao lúa ST25 (780.000 đ) lấy
+/// 2 chai thuốc (2 × 450.000 đ), chưa kiểm tra nên chưa có chênh lệch.
 Map<String, dynamic> exchangeJson(
   String id, {
   String status = 'REQUESTED',

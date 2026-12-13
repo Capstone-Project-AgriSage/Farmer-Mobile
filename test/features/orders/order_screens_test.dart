@@ -40,7 +40,7 @@ void main() {
       expect(find.text('DH-a'), findsOneWidget);
       expect(find.text('Chờ xác nhận'), findsWidgets);
       expect(find.text('Hoàn thành'), findsWidgets);
-      expect(find.text('1.560.000đ'), findsOneWidget);
+      expect(find.text('1.560.000 đ'), findsOneWidget);
       for (final pill in ['Giao hàng tận nơi', 'Trả ngay', 'Nhận tại cửa hàng', 'Mua ghi nợ']) {
         expect(find.text(pill), findsOneWidget, reason: pill);
       }
@@ -227,11 +227,11 @@ void main() {
       expect(find.text('Chờ xác nhận'), findsWidgets);
       expect(find.textContaining('Cửa hàng chỉ xác nhận đơn khi đã nhận đủ tiền'), findsOneWidget);
       expect(find.text('Lúa giống ST25'), findsOneWidget);
-      expect(find.text('Bao 25 kg × 2 · 780.000đ'), findsOneWidget);
-      expect(tester.widget<Text>(find.byKey(const Key('order_total'))).data, '1.560.000đ');
-      expect(tester.widget<Text>(find.byKey(const Key('pay_remaining'))).data, '1.560.000đ');
+      expect(find.text('Bao 25 kg × 2 · 780.000 đ'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('order_total'))).data, '1.560.000 đ');
+      expect(tester.widget<Text>(find.byKey(const Key('pay_remaining'))).data, '1.560.000 đ');
       expect(find.byKey(const Key('order_pay')), findsOneWidget);
-      expect(find.text('Thanh toán 1.560.000đ'), findsOneWidget);
+      expect(find.text('Thanh toán 1.560.000 đ'), findsOneWidget);
       expect(find.byKey(const Key('order_cancel')), findsOneWidget);
       expect(find.textContaining('Ấp 3, Tân Phú, Cái Răng, Cần Thơ'), findsOneWidget);
     });
@@ -241,10 +241,10 @@ void main() {
           payments: paymentsOf(paid: 1560000, items: [paymentItem('p1')])));
 
       expect(find.byKey(const Key('order_pay')), findsNothing);
-      expect(tester.widget<Text>(find.byKey(const Key('pay_paid'))).data, '1.560.000đ');
-      expect(tester.widget<Text>(find.byKey(const Key('pay_remaining'))).data, '0đ');
+      expect(tester.widget<Text>(find.byKey(const Key('pay_paid'))).data, '1.560.000 đ');
+      expect(tester.widget<Text>(find.byKey(const Key('pay_remaining'))).data, '0 đ');
       expect(find.text('Đã thanh toán'), findsWidgets);
-      expect(find.textContaining('payOS (VietQR) · 1.560.000đ'), findsOneWidget);
+      expect(find.textContaining('payOS (VietQR) · 1.560.000 đ'), findsOneWidget);
       // Vẫn huỷ được khi đơn chờ xác nhận.
       expect(find.byKey(const Key('order_cancel')), findsOneWidget);
     });
@@ -259,7 +259,7 @@ void main() {
     testWidgets('đơn xác nhận nhưng còn nợ tiền: vẫn có nút Thanh toán số còn lại', (tester) async {
       await open(tester, '/orders/o1', setup: (h) => seedOrder(h, orderOf(id: 'o1', status: 'CONFIRMED'),
           payments: paymentsOf(paid: 500000, items: [paymentItem('p1', amount: 500000)])));
-      expect(find.text('Thanh toán 1.060.000đ'), findsOneWidget);
+      expect(find.text('Thanh toán 1.060.000 đ'), findsOneWidget);
     });
 
     testWidgets('đơn mua ghi nợ: không có nút Thanh toán, giải thích công nợ', (tester) async {

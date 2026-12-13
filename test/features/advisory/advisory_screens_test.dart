@@ -179,8 +179,8 @@ void main() {
       expect(h.advisory.recommendCalls.last.areaSqm, 3000);
       expect(find.byKey(const Key('advisory_plan_sp1')), findsOneWidget);
       expect(find.textContaining('3 × Chai 100 ml'), findsOneWidget);
-      expect(find.textContaining('Ước tính 255.000đ'), findsOneWidget);
-      expect(find.text('Thêm vào giỏ · 255.000đ'), findsOneWidget);
+      expect(find.textContaining('Ước tính 255.000 đ'), findsOneWidget);
+      expect(find.text('Thêm vào giỏ · 255.000 đ'), findsOneWidget);
       expect(h.areaStore.data[AdvisoryAreaController.key], '3.0|cong');
     });
 

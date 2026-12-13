@@ -91,7 +91,7 @@ void main() {
       expect(textOf(tester, 'home_greeting'), 'Trần Văn Hải');
       expect(find.textContaining('Chào buổi'), findsOneWidget);
       // Những chuỗi của dữ liệu mẫu cũ không được xuất hiện nữa.
-      for (final fake in ['DH-8842', 'Fuji-One', '85.000đ', '04/12/2024', 'Đại lý Cần Thơ', 'Thới Phước', '13']) {
+      for (final fake in ['DH-8842', 'Fuji-One', '85.000 đ', '04/12/2024', 'Đại lý Cần Thơ', 'Thới Phước', '13']) {
         expect(find.text(fake), findsNothing, reason: fake);
       }
       expect(find.textContaining('TIN TỨC'), findsNothing);
@@ -131,7 +131,7 @@ void main() {
       });
       expect(find.text('DH-new'), findsOneWidget);
       expect(find.text('Chờ xác nhận'), findsWidgets);
-      expect(find.text('1.560.000đ'), findsOneWidget);
+      expect(find.text('1.560.000 đ'), findsOneWidget);
       expect(find.text('1 sản phẩm'), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const Key('home_latest_order')));
@@ -327,9 +327,9 @@ void main() {
       });
       await tester.scrollUntilVisible(find.byKey(const Key('home_debt_card')), 300,
           scrollable: find.byType(Scrollable).first);
-      expect(textOf(tester, 'home_debt_balance'), '4.100.000đ');
+      expect(textOf(tester, 'home_debt_balance'), '4.100.000 đ');
       expect(find.byKey(const Key('home_debt_overdue')), findsOneWidget);
-      expect(find.text('2.350.000đ đã quá hạn'), findsOneWidget);
+      expect(find.text('2.350.000 đ đã quá hạn'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('home_debt_open')));
       await tester.pumpAndSettle();

@@ -14,7 +14,7 @@ import '../../helpers/return_fakes.dart';
 const _net = ApiException(
     kind: ApiErrorKind.network, message: 'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.');
 
-/// Thuốc trừ nấm: bán theo chai (450.000đ) và thùng 20 chai; đơn vị ml không bán lẻ.
+/// Thuốc trừ nấm: bán theo chai (450.000 đ) và thùng 20 chai; đơn vị ml không bán lẻ.
 ProductDetail _fungicide() => ProductDetail.fromJson(detailJson(
       id: 'p2',
       name: 'Thuốc trừ nấm',
@@ -179,7 +179,7 @@ void main() {
       await tester.tap(find.byKey(const Key('exc_pack_thung')));
       await tester.tap(find.byKey(const Key('exc_pick_plus')));
       await tester.pump();
-      expect(textOf(tester, 'exc_pick_total'), 'Thành tiền (ước tính): 17.000.000đ');
+      expect(textOf(tester, 'exc_pick_total'), 'Thành tiền (ước tính): 17.000.000 đ');
 
       await tester.tap(find.byKey(const Key('exc_pick_back')));
       await tester.pumpAndSettle();
@@ -241,10 +241,10 @@ void main() {
     testWidgets('tổng ước tính: hàng đổi lại, hàng nhận và chênh lệch', (tester) async {
       await open(tester, '/orders/o1/exchange');
       await fillForm(tester);
-      expect(textOf(tester, 'exc_return_total'), '1.560.000đ');
-      expect(textOf(tester, 'exc_replacement_total'), '900.000đ');
+      expect(textOf(tester, 'exc_return_total'), '1.560.000 đ');
+      expect(textOf(tester, 'exc_replacement_total'), '900.000 đ');
       expect(find.text('Cửa hàng hoàn lại cho bạn'), findsOneWidget);
-      expect(textOf(tester, 'exc_difference'), '660.000đ');
+      expect(textOf(tester, 'exc_difference'), '660.000 đ');
     });
 
     testWidgets('chưa nhập lý do: báo lỗi và KHÔNG gọi API', (tester) async {
@@ -377,8 +377,8 @@ void main() {
       });
       expect(find.text('TH-a'), findsOneWidget);
       expect(find.text('Chờ cửa hàng duyệt'), findsOneWidget);
-      expect(find.text('Hàng nhận 900.000đ'), findsOneWidget);
-      expect(find.text('Trả thêm 120.000đ'), findsOneWidget);
+      expect(find.text('Hàng nhận 900.000 đ'), findsOneWidget);
+      expect(find.text('Trả thêm 120.000 đ'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('exchange_a')));
       await tester.pumpAndSettle();
@@ -404,7 +404,7 @@ void main() {
       expect(find.text('Lúa giống ST25'), findsOneWidget);
       expect(textOf(tester, 'exchange_returned_qty_ri1'), 'Số lượng: 1 Bao 25 kg');
       expect(find.text('Thuốc trừ nấm'), findsOneWidget);
-      expect(find.text('2 × Chai 500 ml · 450.000đ'), findsOneWidget);
+      expect(find.text('2 × Chai 500 ml · 450.000 đ'), findsOneWidget);
       expect(textOf(tester, 'exchange_difference'), 'Chờ kiểm tra hàng');
       expect(textOf(tester, 'exchange_reason'), 'Cần thuốc trị nấm thay cho lúa giống');
       expect(find.byKey(const Key('exchange_cancel')), findsOneWidget);
@@ -423,9 +423,9 @@ void main() {
       });
       expect(textOf(tester, 'exchange_status'), 'Hoàn tất');
       expect(textOf(tester, 'exchange_condition_ri1'), 'Kết quả kiểm tra: Còn bán được');
-      expect(textOf(tester, 'exchange_debt'), '300.000đ');
+      expect(textOf(tester, 'exchange_debt'), '300.000 đ');
       expect(find.text('Cửa hàng hoàn lại cho bạn'), findsOneWidget);
-      expect(textOf(tester, 'exchange_difference'), '50.000đ');
+      expect(textOf(tester, 'exchange_difference'), '50.000 đ');
       expect(find.text('Đơn hàng mới DH-o9 ›'), findsOneWidget);
       expect(find.byKey(const Key('exchange_cancel')), findsNothing);
       expect(find.textContaining('chính thức được tính sau'), findsNothing);

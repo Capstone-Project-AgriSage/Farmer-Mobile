@@ -59,7 +59,7 @@ void main() {
       expect(find.byType(ShimmerLoadingWidget), findsNothing);
       expect(find.text('5 sản phẩm'), findsOneWidget);
       expect(find.text('Phân NPK số 0'), findsOneWidget);
-      expect(find.text('Từ 100.000đ', findRichText: true), findsOneWidget);
+      expect(find.text('Từ 100.000 đ', findRichText: true), findsOneWidget);
       // Sản phẩm chưa có giá hiển thị rõ ràng.
       expect(find.text('Chưa có giá'), findsOneWidget);
     });
@@ -247,9 +247,9 @@ void main() {
       expect(find.text('Mã: SKU-p1'), findsOneWidget);
       expect(find.text('Giống cây trồng'), findsOneWidget);
       expect(find.text('Syngenta'), findsOneWidget);
-      // Quy cách rẻ nhất được chọn sẵn: kg 32.000đ.
+      // Quy cách rẻ nhất được chọn sẵn: kg 32.000 đ.
       expect(find.byKey(const Key('detail_price')), findsOneWidget);
-      expect(tester.widget<Text>(find.byKey(const Key('detail_price'))).data, '32.000đ');
+      expect(tester.widget<Text>(find.byKey(const Key('detail_price'))).data, '32.000 đ');
       expect(find.text('Lúa giống xác nhận ST25.'), findsOneWidget);
       expect(find.text('Gieo sạ 80-100 kg/ha.'), findsOneWidget);
       expect(find.text('Difenoconazole'), findsOneWidget);
@@ -266,7 +266,7 @@ void main() {
       await tester.tap(find.byKey(const Key('pack_bao')));
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Text>(find.byKey(const Key('detail_price'))).data, '780.000đ');
+      expect(tester.widget<Text>(find.byKey(const Key('detail_price'))).data, '780.000 đ');
       expect(find.text('/ Bao 25 kg'), findsOneWidget);
       expect(find.text('1 Bao 25 kg = 25 kg'), findsOneWidget);
     });
@@ -276,13 +276,13 @@ void main() {
       String subtotal() =>
           tester.widget<Text>(find.byKey(const Key('detail_subtotal'))).data!;
 
-      expect(subtotal(), '32.000đ');
+      expect(subtotal(), '32.000 đ');
       await tester.tap(find.byKey(const Key('pack_bao')));
       await tester.pumpAndSettle();
-      expect(subtotal(), '780.000đ');
+      expect(subtotal(), '780.000 đ');
       await tester.tap(find.byKey(const Key('qty_plus')));
       await tester.pumpAndSettle();
-      expect(subtotal(), '1.560.000đ');
+      expect(subtotal(), '1.560.000 đ');
     });
 
     testWidgets('chưa có giá: không hiện tạm tính', (tester) async {
@@ -433,10 +433,10 @@ void main() {
           ]));
 
       expect(find.text('Lúa ST25'), findsOneWidget);
-      expect(find.text('Bao 25 kg · 780.000đ'), findsOneWidget);
-      expect(find.text('1.560.000đ'), findsOneWidget);
+      expect(find.text('Bao 25 kg · 780.000 đ'), findsOneWidget);
+      expect(find.text('1.560.000 đ'), findsOneWidget);
       expect(find.text('Tạm tính (2 sản phẩm)'), findsOneWidget);
-      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '2.360.000đ');
+      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '2.360.000 đ');
     });
 
     testWidgets('tăng/giảm số lượng gọi PUT với số mới; giảm khoá ở 1', (tester) async {
@@ -448,7 +448,7 @@ void main() {
 
       expect(h.cart.calls, contains('set:a:2'));
       expect(_qty(tester, lineTile('a')), 2);
-      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '1.560.000đ');
+      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '1.560.000 đ');
 
       await tester.tap(inLine('a', const Key('qty_minus')));
       await tester.pumpAndSettle();
@@ -506,7 +506,7 @@ void main() {
       expect(tester.widget<IconButton>(inLine('b', const Key('qty_plus'))).onPressed, isNull);
       expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNull);
       // Dòng không bán được không có giá, không tính vào tạm tính.
-      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '780.000đ');
+      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '780.000 đ');
 
       await tester.tap(find.byKey(const Key('cart_remove_b')));
       await tester.pumpAndSettle();
@@ -619,7 +619,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(h.cart.cart.lines.single.quantity, 3);
-    expect(find.text('Bao 25 kg · 780.000đ'), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '2.340.000đ');
+    expect(find.text('Bao 25 kg · 780.000 đ'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '2.340.000 đ');
   });
 }

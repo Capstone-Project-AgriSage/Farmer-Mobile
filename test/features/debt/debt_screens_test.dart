@@ -59,12 +59,12 @@ void main() {
         seed(h, [entryOf('a', due: DateTime(2026, 10, 25))]);
       });
 
-      expect(textOf(tester, 'credit_limit'), '10.000.000đ');
-      expect(textOf(tester, 'credit_owing'), '3.000.000đ',
+      expect(textOf(tester, 'credit_limit'), '10.000.000 đ');
+      expect(textOf(tester, 'credit_owing'), '3.000.000 đ',
           reason: 'ưu tiên số nợ từ sổ nợ');
-      expect(textOf(tester, 'credit_available'), '7.000.000đ');
+      expect(textOf(tester, 'credit_available'), '7.000.000 đ');
       expect(find.text('Kỳ hạn 30 ngày'), findsOneWidget);
-      expect(textOf(tester, 'debt_balance'), '3.000.000đ');
+      expect(textOf(tester, 'debt_balance'), '3.000.000 đ');
       final usage = tester.widget<LinearProgressIndicator>(
           find.descendant(of: find.byKey(const Key('credit_usage')), matching: find.byType(LinearProgressIndicator)));
       expect(usage.value, closeTo(0.3, 0.001), reason: 'đã dùng = dư nợ / hạn mức');
@@ -81,7 +81,7 @@ void main() {
       });
 
       expect(find.byKey(const Key('debt_overdue_banner')), findsOneWidget);
-      expect(find.textContaining('1.200.000đ đã quá hạn'), findsOneWidget);
+      expect(find.textContaining('1.200.000 đ đã quá hạn'), findsOneWidget);
       expect(find.text('Quá hạn 4 ngày'), findsOneWidget);
     });
 
@@ -92,7 +92,7 @@ void main() {
       });
 
       expect(find.text('Hạn mức đang tạm khoá'), findsOneWidget);
-      expect(textOf(tester, 'credit_available'), '0đ');
+      expect(textOf(tester, 'credit_available'), '0 đ');
     });
 
     testWidgets('không còn nợ: ẩn nút Trả nợ, báo không có khoản nào', (tester) async {
@@ -178,9 +178,9 @@ void main() {
       expect(find.text('Chưa trả'), findsWidgets);
       expect(find.text('Đã trả một phần'), findsWidgets);
       expect(find.text('Đã thanh toán'), findsWidgets);
-      expect(find.text('2.000.000đ'), findsOneWidget);
-      expect(find.text('600.000đ'), findsOneWidget, reason: 'còn phải trả của khoản trả một phần');
-      expect(find.text('Đã trả 400.000đ'), findsOneWidget);
+      expect(find.text('2.000.000 đ'), findsOneWidget);
+      expect(find.text('600.000 đ'), findsOneWidget, reason: 'còn phải trả của khoản trả một phần');
+      expect(find.text('Đã trả 400.000 đ'), findsOneWidget);
       expect(find.byKey(const Key('debt_entry_progress')), findsOneWidget,
           reason: 'chỉ khoản trả một phần có thanh tiến độ');
     });
@@ -257,7 +257,7 @@ void main() {
         h.debt.details['a'] = detailOf('a', status: 'PARTIALLY_PAID', original: 2000000, paid: 500000);
       });
 
-      expect(textOf(tester, 'debt_amount'), '1.500.000đ');
+      expect(textOf(tester, 'debt_amount'), '1.500.000 đ');
       expect(find.text('CN-a'), findsOneWidget);
       expect(find.text('DH-a'), findsOneWidget);
       expect(find.text('30/10/2026'), findsOneWidget);
@@ -265,8 +265,8 @@ void main() {
       expect(find.text('Bao 50 kg × 2'), findsOneWidget);
       expect(find.text('Ghi nợ'), findsOneWidget);
       expect(find.text('Thanh toán'), findsOneWidget);
-      expect(find.text('+2.000.000đ'), findsOneWidget);
-      expect(find.text('−500.000đ'), findsOneWidget);
+      expect(find.text('+2.000.000 đ'), findsOneWidget);
+      expect(find.text('−500.000 đ'), findsOneWidget);
       expect(find.byKey(const Key('debt_dispute')), findsOneWidget);
       expect(find.byKey(const Key('debt_pay')), findsOneWidget);
     });
@@ -410,7 +410,7 @@ void main() {
       await repay(tester);
       expect(tester.widget<ElevatedButton>(find.byKey(const Key('repay_submit'))).onPressed, isNull);
       expect(find.textContaining('Nhập số tiền để xem khoản nợ nào'), findsOneWidget);
-      expect(textOf(tester, 'repay_balance'), '3.000.000đ');
+      expect(textOf(tester, 'repay_balance'), '3.000.000 đ');
     });
 
     testWidgets('nhập số tiền: sau khi dừng gõ mới xem trước, trừ khoản sớm nhất trước', (tester) async {
@@ -425,12 +425,12 @@ void main() {
       expect(h.debt.previews, [2500000]);
       expect(find.byKey(const Key('repay_preview')), findsOneWidget);
       expect(find.text('CN-a'), findsOneWidget);
-      expect(find.text('−2.000.000đ'), findsOneWidget);
+      expect(find.text('−2.000.000 đ'), findsOneWidget);
       expect(find.text('Trả hết'), findsOneWidget);
       expect(find.text('CN-b'), findsOneWidget);
-      expect(find.text('−500.000đ'), findsOneWidget);
+      expect(find.text('−500.000 đ'), findsOneWidget);
       expect(find.text('Trả một phần'), findsOneWidget);
-      expect(textOf(tester, 'repay_amount_text'), '2.500.000đ');
+      expect(textOf(tester, 'repay_amount_text'), '2.500.000 đ');
       expect(tester.widget<ElevatedButton>(find.byKey(const Key('repay_submit'))).onPressed,
           isNotNull);
     });
@@ -453,7 +453,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('vượt quá tổng nợ (3.000.000đ)'), findsOneWidget);
+      expect(find.textContaining('vượt quá tổng nợ (3.000.000 đ)'), findsOneWidget);
       expect(tester.widget<ElevatedButton>(find.byKey(const Key('repay_submit'))).onPressed, isNull);
       expect(h.debt.previews, isEmpty);
     });
@@ -523,7 +523,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Thanh toán 1.200.000đ qua payOS'), findsOneWidget);
+      expect(find.textContaining('Thanh toán 1.200.000 đ qua payOS'), findsOneWidget);
       await tester.tap(find.byKey(const Key('repay_submit')));
       await tester.pump();
       await tester.pump();
@@ -550,7 +550,7 @@ void main() {
       });
 
       expect(find.text('Trả nợ PM-1'), findsOneWidget);
-      expect(find.text('1.000.000đ'), findsOneWidget);
+      expect(find.text('1.000.000 đ'), findsOneWidget);
       expect(find.text('Đã thanh toán'), findsOneWidget);
       expect(find.text('Chờ thanh toán'), findsOneWidget);
       expect(find.text('Đã huỷ'), findsOneWidget);

@@ -200,7 +200,7 @@ void main() {
       h.payments.statuses.add('PAID');
 
       expect(find.textContaining('một thanh toán chưa hoàn tất'), findsOneWidget);
-      expect(find.textContaining('1.560.000đ'), findsWidgets);
+      expect(find.textContaining('1.560.000 đ'), findsWidgets);
 
       await tester.tap(find.text('Kiểm tra'));
       await tester.pumpAndSettle();

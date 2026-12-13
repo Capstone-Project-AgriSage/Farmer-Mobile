@@ -80,7 +80,7 @@ Future<void> typeKey(WidgetTester tester, String key, String text) async {
 
 String textOf(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
 
-/// [bags] bao lúa đổi lại (780.000đ/bao), 2 chai thuốc (900.000đ), lý do.
+/// [bags] bao lúa đổi lại (780.000 đ/bao), 2 chai thuốc (900.000 đ), lý do.
 Future<void> fillForm(WidgetTester tester, {int bags = 2}) async {
   for (var i = 0; i < bags; i++) {
     await tapKey(tester, 'exc_oi1_plus');
@@ -225,7 +225,7 @@ void main() {
 
     testWidgets('hàng mới ước tính đắt hơn: nhắc trả chênh lệch qua payOS', (tester) async {
       await open(tester, '/orders/o1/exchange');
-      await fillForm(tester, bags: 1); // 780.000đ đổi lấy 900.000đ
+      await fillForm(tester, bags: 1); // 780.000 đ đổi lấy 900.000 đ
       await tapKey(tester, 'exc_method_pickup');
       expect(textOf(tester, 'exc_refund_hint'), contains('ước tính đắt hơn'));
     });
@@ -255,7 +255,7 @@ void main() {
         (tester) async {
       final h = await open(tester, '/exchanges/e1', setup: (h) => h.exchanges.details['e1'] = completedAtHome());
       expect(textOf(tester, 'exchange_status'), 'Chờ bạn thanh toán chênh lệch');
-      expect(textOf(tester, 'exchange_pay_amount'), '120.000đ');
+      expect(textOf(tester, 'exchange_pay_amount'), '120.000 đ');
 
       await tapKey(tester, 'exchange_pay_difference');
       expect(h.payments.calls, ['create:o9']);
@@ -284,7 +284,7 @@ void main() {
       });
       expect(textOf(tester, 'exchange_status'), 'Đang giao hàng mới');
       expect(textOf(tester, 'exchange_refund_method'), 'Tiền mặt, nhân viên giao hàng mang đến');
-      expect(textOf(tester, 'exchange_refund_cash_pending'), contains('50.000đ'));
+      expect(textOf(tester, 'exchange_refund_cash_pending'), contains('50.000 đ'));
     });
 
     testWidgets('đơn thay thế đã giao xong: Hoàn tất', (tester) async {

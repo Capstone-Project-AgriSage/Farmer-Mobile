@@ -91,12 +91,12 @@ void main() {
 
       expect(textOf(tester, 'ret_qty_oi1'), '2');
       expect(btn('ret_plus_oi1').onPressed, isNull, reason: 'tối đa 2 bao');
-      expect(textOf(tester, 'ret_total'), '1.560.000đ');
+      expect(textOf(tester, 'ret_total'), '1.560.000 đ');
       expect(find.byKey(const Key('ret_reason_oi1')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('ret_minus_oi1')));
       await tester.pump();
-      expect(textOf(tester, 'ret_total'), '780.000đ');
+      expect(textOf(tester, 'ret_total'), '780.000 đ');
       await tester.tap(find.byKey(const Key('ret_minus_oi1')));
       await tester.pump();
       expect(find.byKey(const Key('ret_total')), findsNothing);
@@ -211,7 +211,7 @@ void main() {
       expect(find.text('TH-a'), findsOneWidget);
       expect(find.text('Đã duyệt'), findsOneWidget);
       expect(find.text('Hoàn tất'), findsOneWidget);
-      expect(find.text('780.000đ'), findsOneWidget);
+      expect(find.text('780.000 đ'), findsOneWidget);
       expect(find.text('Đơn hàng DH-o1'), findsNWidgets(2));
 
       await tester.tap(find.byKey(const Key('return_a')));
@@ -261,7 +261,7 @@ void main() {
       expect(find.text('Số lượng: 1 Bao 25 kg'), findsOneWidget);
       expect(find.text('Lý do: Sản phẩm bị hư hỏng'), findsOneWidget);
       expect(find.text('Bao bị rách'), findsOneWidget);
-      expect(textOf(tester, 'return_total'), '780.000đ');
+      expect(textOf(tester, 'return_total'), '780.000 đ');
       expect(find.byKey(const Key('item_condition_ri1')), findsNothing);
       expect(find.byKey(const Key('return_cancel')), findsOneWidget);
       expect(find.text('Gửi yêu cầu'), findsOneWidget);
@@ -299,9 +299,9 @@ void main() {
 
       expect(textOf(tester, 'item_condition_ri1'), 'Kết quả kiểm tra: Còn bán được');
       expect(find.text('"Bao rách nhẹ"'), findsOneWidget);
-      expect(textOf(tester, 'return_total'), '800.000đ');
-      expect(textOf(tester, 'return_debt'), '500.000đ');
-      expect(textOf(tester, 'return_refund'), '300.000đ');
+      expect(textOf(tester, 'return_total'), '800.000 đ');
+      expect(textOf(tester, 'return_debt'), '500.000 đ');
+      expect(textOf(tester, 'return_refund'), '300.000 đ');
       expect(find.text('Chuyển khoản · Đã hoàn tiền'), findsOneWidget);
       expect(find.text('Mã tham chiếu: FT123'), findsOneWidget);
       expect(find.byKey(const Key('return_cancel')), findsNothing);
@@ -313,7 +313,7 @@ void main() {
         h.returns.details['r1'] = returnOf('r1', status: 'INSPECTED', refund: 780000);
       });
       expect(find.byKey(const Key('return_debt')), findsNothing);
-      expect(textOf(tester, 'return_refund'), '780.000đ');
+      expect(textOf(tester, 'return_refund'), '780.000 đ');
     });
 
     testWidgets('bị từ chối: tiến trình dừng với bước đỏ', (tester) async {

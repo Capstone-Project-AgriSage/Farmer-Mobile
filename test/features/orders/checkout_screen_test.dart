@@ -58,7 +58,7 @@ void main() {
 
     expect(find.text('Lúa giống ST25'), findsOneWidget);
     expect(find.text('Bao 25 kg × 2'), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('checkout_total'))).data, '1.560.000đ');
+    expect(tester.widget<Text>(find.byKey(const Key('checkout_total'))).data, '1.560.000 đ');
     expect(find.text('Trần Văn Hải · 0912345678'), findsOneWidget);
     // Mở màn luôn tải lại giỏ (giá mới nhất).
     expect(h.cart.calls.where((c) => c == 'get').length, greaterThanOrEqualTo(1));
@@ -171,14 +171,14 @@ void main() {
 
     testWidgets('hạn mức còn lại không đủ cho tổng đơn', (tester) async {
       await openCheckout(tester, setup: (h) => h.credit.credit = creditOf(available: 1000000));
-      expect(find.text('Hạn mức còn lại 1.000.000đ không đủ cho đơn này.'), findsOneWidget);
+      expect(find.text('Hạn mức còn lại 1.000.000 đ không đủ cho đơn này.'), findsOneWidget);
     });
 
     testWidgets('đủ hạn mức: chọn được, hiện hạn mức và kỳ hạn; đặt gửi CREDIT, không mở thanh toán',
         (tester) async {
       final h = await openCheckout(tester, setup: (h) => h.credit.credit = creditOf());
 
-      expect(find.text('Hạn mức còn lại 5.000.000đ · trả trong 30 ngày.'), findsOneWidget);
+      expect(find.text('Hạn mức còn lại 5.000.000 đ · trả trong 30 ngày.'), findsOneWidget);
       await tapKey(tester, 'opt_credit');
       await agree(tester);
       await tester.tap(_submit);
