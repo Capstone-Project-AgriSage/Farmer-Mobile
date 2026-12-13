@@ -251,7 +251,8 @@ class AppHarness {
         GoRoute(path: AppRoutes.cart, builder: (_, __) => const CartScreen()),
         GoRoute(
           path: AppRoutes.orderConfirm,
-          builder: (_, __) => const OrderConfirmScreen(),
+          builder: (_, state) => OrderConfirmScreen(
+              buyNow: state.uri.queryParameters['buyNow'] == '1', cartItemIds: state.extra as Set<String>?),
         ),
         GoRoute(
             path: AppRoutes.orderList,
@@ -331,6 +332,7 @@ class AppHarness {
               path: 'repay',
               builder: (_, s) => DebtRepayScreen(
                 initialAmount: int.tryParse(s.uri.queryParameters['amount'] ?? ''),
+                initialEntryId: s.uri.queryParameters['entry'],
                 previewDelay: const Duration(milliseconds: 50),
               ),
             ),

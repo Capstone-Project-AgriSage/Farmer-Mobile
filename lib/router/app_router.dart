@@ -317,6 +317,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, state) => DebtRepayScreen(
                   initialAmount:
                       int.tryParse(state.uri.queryParameters['amount'] ?? ''),
+                  // ?entry=<id>: mở ở chế độ chọn khoản, chọn sẵn khoản đó.
+                  initialEntryId: state.uri.queryParameters['entry'],
                 ),
               ),
               GoRoute(
@@ -390,7 +392,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.orderConfirm,
-        builder: (_, __) => const OrderConfirmScreen(),
+        builder: (_, state) => OrderConfirmScreen(cartItemIds: state.extra as Set<String>?),
       ),
       GoRoute(
         path: AppRoutes.orderList,

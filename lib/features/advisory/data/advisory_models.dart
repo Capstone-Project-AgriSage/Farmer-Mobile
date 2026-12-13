@@ -294,6 +294,13 @@ class AdvisoryRecommendation {
 
   bool get hasProducts => protection.isNotEmpty || nutrition.isNotEmpty;
 
+  /// Bộ đề xuất: trong mỗi nhóm (thuốc, phân), sản phẩm xếp đầu đã tính được số lượng và còn hàng. Các sản phẩm khác
+  /// trong cùng nhóm dùng thay thế nhau, nên bộ không lấy hết. Rỗng khi chưa nhập diện tích.
+  List<AdvisoryProduct> get suggestedBundle => [
+        for (final group in [protection, nutrition])
+          if (group.where((p) => p.plan != null && p.inStock).firstOrNull case final p?) p,
+      ];
+
   factory AdvisoryRecommendation.fromJson(Map<String, dynamic> json) => AdvisoryRecommendation(
         sessionId: json['sessionId'] as String? ?? '',
         problem: AdvisoryProblemDetail.fromJson(json['problem'] as Map<String, dynamic>),

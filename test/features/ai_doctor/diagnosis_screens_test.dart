@@ -598,6 +598,43 @@ void main() {
       expect(find.byKey(const Key('case_uncertain')), findsOneWidget);
     });
 
+    testWidgets('AI không nhận ra ảnh (D20): không nêu bệnh, không hướng dẫn, mời chụp gần cành', (tester) async {
+      await open(tester, '/ai-scan/case/c1', setup: (h) {
+        h.diagnosis.cases['c1'] = caseOf('c1',
+            status: 'AI_COMPLETED',
+            withImage: false,
+            cropType: 'DRAGON_FRUIT',
+            cropName: 'Thanh long',
+            result: aiResultJson(
+                uncertain: true, code: 'DRAGONFRUIT_ANTHRACNOSE', name: 'Bệnh thán thư hại thanh long',
+                treatments: [])
+              ..['hint'] = 'PHOTO_NOT_RECOGNIZED');
+      });
+      expect(textOf(tester, 'case_certainty'), 'AI chưa nhận ra ảnh này');
+      expect(textOf(tester, 'case_disease'), 'Chưa xác định được bệnh');
+      expect(find.textContaining('thán thư'), findsNothing);
+      expect(find.text('Triệu chứng'), findsNothing);
+      expect(find.text('Cách phòng ngừa'), findsNothing);
+      expect(find.byKey(const Key('case_no_content')), findsNothing);
+      expect(textOf(tester, 'case_uncertain_text'), contains('chụp gần một đoạn cành thanh long'));
+      expect(find.byKey(const Key('case_retake')), findsOneWidget);
+    });
+
+    testWidgets('AI phân vân hai bệnh (D20): "A hoặc B", không thuốc', (tester) async {
+      await open(tester, '/ai-scan/case/c1', setup: (h) {
+        h.diagnosis.cases['c1'] = caseOf('c1',
+            status: 'AI_COMPLETED',
+            withImage: false,
+            result: aiResultJson(uncertain: true)
+              ..['alternative'] = {'code': 'BROWN_SPOT', 'name': 'Brown Spot'});
+      });
+      expect(textOf(tester, 'case_certainty'), 'AI chưa chắc chắn, có thể là');
+      expect(textOf(tester, 'case_disease'), 'Đạo ôn lá hoặc Đốm nâu');
+      expect(textOf(tester, 'case_uncertain_text'), contains('chưa phân biệt được Đạo ôn lá hay Đốm nâu'));
+      expect(find.text('Thuốc / hoá chất'), findsNothing);
+      expect(find.byKey(const Key('case_products')), findsNothing);
+    });
+
     testWidgets('AI chắc chắn nhưng cửa hàng chưa có sản phẩm khớp: mời hỏi cửa hàng', (tester) async {
       await open(tester, '/ai-scan/case/c1', setup: (h) {
         h.diagnosis.cases['c1'] = caseOf('c1',

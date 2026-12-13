@@ -29,6 +29,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   String? _selectedId;
   int _quantity = 1;
   bool _adding = false;
+  bool _buying = false;
 
   Packaging? _selectedOf(ProductDetail p) {
     final options = p.purchasable;
@@ -78,19 +79,98 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
       bottomNavigationBar: product == null
           ? null
           : _BottomBar(
-              enabled: selected != null,
+              enabled: selected != null && (selected.availableQuantity == null || selected.availableQuantity! > 0),
+              maxQuantity: (selected?.availableQuantity ?? CartRepository.maxQuantity).clamp(1, CartRepository.maxQuantity).toInt(),
               unitPrice: selected?.price,
               quantity: _quantity,
               adding: _adding,
+              buying: _buying,
               onQuantity: (q) => setState(() => _quantity = q),
               onAdd: () => _addToCart(product),
+              onBuyNow: () => _buyNow(product),
             ),
     );
   }
 
+  /// Mua ngay: không bắt nông dân vào giỏ trước. Giỏ đang có món khác thì hỏi chỉ mua món này (các món kia được
+  /// cất đi và trả lại giỏ sau) hay đặt cùng cả giỏ.
+  Future<void> _buyNow(ProductDetail product) async {
+    final packaging = _selectedOf(product);
+    if (packaging == null || _adding || _buying) return;
+    if (packaging.availableQuantity != null && _quantity > packaging.availableQuantity!) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(packaging.availableQuantity == 0 ? 'Hết hàng theo quy cách này.' : 'Chỉ còn mua được ${packaging.availableQuantity} ${packaging.label}.')));
+      return;
+    }
+    setState(() => _buying = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    final cart = ref.read(cartProvider.notifier);
+    try {
+      await cart.refresh();
+      final lines = ref.read(cartProvider).valueOrNull?.lines ?? const <CartLine>[];
+      final others = lines
+          .where((l) => !(l.storeProductId == product.id && l.productPackagingId == packaging.id))
+          .length;
+      var onlyThis = true;
+      if (others > 0) {
+        if (!mounted) return;
+        // Không quay vòng tải sau hộp thoại: đang chờ nông dân chọn, không chờ mạng.
+        setState(() => _buying = false);
+        final choice = await showDialog<_BuyNowChoice>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Mua ngay sản phẩm này?'),
+            content: Text(
+                'Giỏ hàng của bạn đang có $others sản phẩm khác. Chọn "Chỉ mua sản phẩm này" thì '
+                'các sản phẩm đó vẫn được giữ lại trong giỏ cho lần sau.'),
+            actions: [
+              TextButton(
+                key: const Key('buy_now_cancel'),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Huỷ'),
+              ),
+              TextButton(
+                key: const Key('buy_now_with_cart'),
+                onPressed: () => Navigator.pop(ctx, _BuyNowChoice.withCart),
+                child: const Text('Mua cùng cả giỏ'),
+              ),
+              TextButton(
+                key: const Key('buy_now_only_this'),
+                onPressed: () => Navigator.pop(ctx, _BuyNowChoice.onlyThis),
+                child: const Text('Chỉ mua sản phẩm này'),
+              ),
+            ],
+          ),
+        );
+        if (choice == null || !mounted) return;
+        setState(() => _buying = true);
+        onlyThis = choice == _BuyNowChoice.onlyThis;
+      }
+      if (onlyThis) {
+        await cart.startBuyNow(
+            storeProductId: product.id, packagingId: packaging.id, quantity: _quantity);
+      } else {
+        await cart.add(
+            storeProductId: product.id, packagingId: packaging.id, quantity: _quantity);
+      }
+      messenger.hideCurrentSnackBar();
+      if (mounted) setState(() => _quantity = 1);
+      router.push(onlyThis ? '${AppRoutes.orderConfirm}?buyNow=1' : AppRoutes.orderConfirm);
+    } on ApiException catch (e) {
+      if (e.statusCode == 422) ref.invalidate(productDetailProvider(widget.productId));
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _buying = false);
+    }
+  }
+
   Future<void> _addToCart(ProductDetail product) async {
     final packaging = _selectedOf(product);
-    if (packaging == null || _adding) return;
+    if (packaging == null || _adding || _buying) return;
+    if (packaging.availableQuantity != null && _quantity > packaging.availableQuantity!) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(packaging.availableQuantity == 0 ? 'Hết hàng theo quy cách này.' : 'Chỉ còn mua được ${packaging.availableQuantity} ${packaging.label}.')));
+      return;
+    }
     setState(() => _adding = true);
     final messenger = ScaffoldMessenger.of(context);
     final router = GoRouter.of(context);
@@ -112,6 +192,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         ));
       if (mounted) setState(() => _quantity = 1);
     } on ApiException catch (e) {
+      if (e.statusCode == 422) ref.invalidate(productDetailProvider(widget.productId));
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _adding = false);
@@ -214,6 +295,11 @@ class _DetailBody extends StatelessWidget {
                   Text('Chưa có giá bán',
                       key: const Key('detail_no_price'),
                       style: AppTextStyles.h3.copyWith(color: AppColors.textMuted)),
+                if (selected?.availableQuantity != null) ...[
+                  const SizedBox(height: 8),
+                  Text(selected!.availableQuantity == 0 ? 'Hết hàng theo quy cách này' : 'Còn ${selected.availableQuantity} ${selected.label} có thể mua',
+                    key: const Key('detail_stock'), style: AppTextStyles.bodyMedium.copyWith(color: selected.availableQuantity == 0 ? AppColors.statusError : AppColors.primary)),
+                ],
                 if (selected != null && !selected.isBaseUnit && base != null) ...[
                   const SizedBox(height: 6),
                   Row(
@@ -387,26 +473,36 @@ class _PackOption extends StatelessWidget {
   }
 }
 
+enum _BuyNowChoice { onlyThis, withCart }
+
 class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.enabled,
+    required this.maxQuantity,
     required this.unitPrice,
     required this.quantity,
     required this.adding,
+    required this.buying,
     required this.onQuantity,
     required this.onAdd,
+    required this.onBuyNow,
   });
 
   final bool enabled;
+  final int maxQuantity;
   final double? unitPrice;
   final int quantity;
   final bool adding;
+  final bool buying;
   final ValueChanged<int> onQuantity;
   final VoidCallback onAdd;
+  final VoidCallback onBuyNow;
 
   @override
   Widget build(BuildContext context) {
     final price = unitPrice;
+    final busy = adding || buying;
+    final narrow = MediaQuery.sizeOf(context).width <= 360;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
@@ -424,51 +520,82 @@ class _BottomBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (enabled && price != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Text('Tạm tính',
-                        style: AppTextStyles.bodySmall
-                            .copyWith(color: AppColors.textSecondary, fontSize: 13)),
-                    const Spacer(),
-                    Text(formatVnd(price * quantity),
-                        key: const Key('detail_subtotal'),
-                        style: AppTextStyles.h4.copyWith(color: AppColors.primaryDark)),
-                  ],
-                ),
-              ),
             Row(
               children: [
                 QuantityStepper(
                   value: quantity,
-                  max: CartRepository.maxQuantity,
-                  enabled: enabled && !adding,
+                  max: maxQuantity,
+                  enabled: enabled && !busy,
                   onChanged: onQuantity,
-                  // Màn hẹp (≤ 360): thu gọn để nút "Thêm vào giỏ" không xuống dòng.
-                  compact: MediaQuery.sizeOf(context).width <= 360,
+                  // Màn hẹp (≤ 360): thu gọn để phần tạm tính không bị chật.
+                  compact: narrow,
                 ),
                 const SizedBox(width: 12),
+                if (enabled && price != null)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Tạm tính',
+                            style: AppTextStyles.bodySmall
+                                .copyWith(color: AppColors.textSecondary, fontSize: 13)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(formatVnd(price * quantity),
+                              key: const Key('detail_subtotal'),
+                              style: AppTextStyles.h4.copyWith(color: AppColors.primaryDark)),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
                 Expanded(
-                  child: ElevatedButton.icon(
+                  child: OutlinedButton.icon(
                     key: const Key('add_to_cart'),
-                    onPressed: (enabled && !adding) ? onAdd : null,
-                    style: ElevatedButton.styleFrom(
+                    onPressed: (enabled && quantity <= maxQuantity && !busy) ? onAdd : null,
+                    style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 50),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     ),
                     icon: adding
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
+                            child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.add_shopping_cart_rounded, size: 20),
                     label: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(enabled ? 'Thêm vào giỏ' : 'Chưa có giá',
-                          maxLines: 1),
+                      child: Text(enabled ? 'Thêm vào giỏ' : 'Chưa có giá', maxLines: 1),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    key: const Key('buy_now'),
+                    onPressed: (enabled && quantity <= maxQuantity && !busy) ? onBuyNow : null,
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 50),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    icon: buying
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.flash_on_rounded, size: 20),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Mua ngay', maxLines: 1),
                     ),
                   ),
                 ),

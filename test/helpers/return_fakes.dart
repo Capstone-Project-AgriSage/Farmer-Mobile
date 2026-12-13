@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/paged_result.dart';
 import 'package:farmer_mobile/features/returns/data/return_models.dart';
@@ -222,6 +223,12 @@ class FakeReturnRepository extends ReturnRepository {
   Object? getError;
   Object? cancelError;
   Future<void>? createGate;
+  XFile? lastEvidencePhoto;
+  @override
+  Future<String> uploadEvidence(XFile photo) async {
+    lastEvidencePhoto = photo;
+    return 'https://proof.test/evidence.jpg';
+  }
 
   ({
     String orderId,
@@ -248,11 +255,13 @@ class FakeReturnRepository extends ReturnRepository {
   Future<ReturnDetail> create({
     required String orderId,
     required List<ReturnLineRequest> lines,
+    XFile? evidencePhoto,
     String? note,
     String collectionMethod = ReturnCollection.storeDropOff,
     String? pickupAddressId,
   }) async {
     calls.add('create');
+    lastEvidencePhoto = evidencePhoto;
     lastCreate = (
       orderId: orderId,
       lines: lines,

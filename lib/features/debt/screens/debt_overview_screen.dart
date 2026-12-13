@@ -112,7 +112,10 @@ class _CreditCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // Dư nợ lấy từ sổ nợ nếu có (chính xác hơn), không thì từ hồ sơ tín dụng.
     final owing = debt?.currentBalance ?? credit.outstanding;
-    final used = credit.creditLimit > 0 ? owing / credit.creditLimit : 0.0;
+    // Thanh tính cả phần đang giữ cho đơn chưa giao, như bản web, để khớp với "Còn khả dụng".
+    final used = credit.creditLimit > 0
+        ? ((owing + credit.reserved) / credit.creditLimit).clamp(0.0, 1.0)
+        : 0.0;
     return Container(
       key: const Key('credit_card'),
       width: double.infinity,
@@ -191,6 +194,31 @@ class _CreditCard extends StatelessWidget {
                               const Key('credit_available'))),
                     ],
                   ),
+                  if (credit.reserved > 0) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      key: const Key('credit_reserved'),
+                      padding: const EdgeInsets.only(top: 12),
+                      decoration: const BoxDecoration(
+                        border: Border(top: BorderSide(color: Colors.white24)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.lock_clock_outlined, size: 16, color: Colors.white70),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text('Đang giữ cho đơn mua chịu chưa giao',
+                                style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(formatVnd(credit.reserved),
+                              key: const Key('credit_reserved_amount'),
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (!credit.isActive) ...[
                     const SizedBox(height: 12),
                     const Text(

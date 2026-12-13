@@ -30,7 +30,8 @@ class _PaymentResultScreenState extends ConsumerState<PaymentResultScreen> {
     try {
       final launcher = ref.read(paymentLauncherProvider);
       final pending = payment.isDebtRepayment || payment.orderId == null
-          ? await launcher.startDebtRepayment(payment.amount.round())
+          ? await launcher.startDebtRepayment(payment.amount.round(),
+              choices: payment.choices)
           : await launcher.startOrderPayment(payment.orderId!);
       if (mounted) context.pushReplacement(AppRoutes.payosCheckout, extra: pending);
     } on ApiException catch (error) {

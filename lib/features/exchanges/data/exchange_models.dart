@@ -290,6 +290,71 @@ class ExchangeHistoryEntry {
 }
 
 /// Chi tiết yêu cầu đổi hàng (`ExchangeResponse`).
+/// Cách đơn gốc đã thanh toán (EXCHANGES.md, 2026-12-07): quyết định tiền chênh lệch khi đổi hàng.
+abstract class ExchangeOriginal {
+  /// Mua ghi nợ: chênh lệch cộng vào / trừ bớt nợ.
+  static const credit = 'CREDIT';
+
+  /// Đã trả qua payOS: đắt hơn thì trả thêm qua payOS, rẻ hơn thì cửa hàng chuyển khoản.
+  static const online = 'ONLINE';
+
+  /// Trả tiền mặt tại quầy.
+  static const cash = 'CASH';
+
+  static const _paid = {'PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'};
+
+  /// Đoán từ đơn và các lần thanh toán của đơn, như máy chủ tính; null khi chưa tải xong.
+  static String? of({required bool? isCredit, required List<({String method, String status})>? payments}) {
+    if (isCredit == null) return null;
+    if (isCredit) return credit;
+    if (payments == null) return null;
+    return payments.any((p) => p.method == 'PAYOS' && _paid.contains(p.status)) ? online : cash;
+  }
+}
+
+/// Đổi tại nhà một chuyến (`ExchangeResponse.settlement`): hạn trả chênh lệch và kết quả tại nhà.
+class ExchangeSettlement {
+  const ExchangeSettlement({
+    required this.oneTrip,
+    this.originalSettlement,
+    this.paymentDueAt,
+    this.doorDecidedByName,
+    this.doorFailureReason,
+    this.transferDue = 0,
+    this.cashAtDoor = 0,
+  });
+
+  final bool oneTrip;
+  final String? originalSettlement;
+
+  /// Hạn trả phần chênh lệch qua payOS (3 ngày sau khi cửa hàng duyệt).
+  final DateTime? paymentDueAt;
+
+  /// Người của cửa hàng đã kiểm tra hàng cũ qua video khi giao.
+  final String? doorDecidedByName;
+
+  /// Lý do không đổi được tại nhà.
+  final String? doorFailureReason;
+
+  /// Tiền cửa hàng còn phải chuyển khoản hoàn cho bạn.
+  final double transferDue;
+
+  /// Tiền mặt nhân viên giao hàng đưa bạn khi đổi xong.
+  final double cashAtDoor;
+
+  static ExchangeSettlement? fromJson(Object? json) => json is Map<String, dynamic>
+      ? ExchangeSettlement(
+          oneTrip: json['oneTrip'] as bool? ?? false,
+          originalSettlement: json['originalSettlement'] as String?,
+          paymentDueAt: asDate(json['paymentDueAt']),
+          doorDecidedByName: json['doorDecidedByName'] as String?,
+          doorFailureReason: json['doorFailureReason'] as String?,
+          transferDue: asDoubleOr0(json['transferDue']),
+          cashAtDoor: asDoubleOr0(json['cashAtDoor']),
+        )
+      : null;
+}
+
 class ExchangeDetail {
   const ExchangeDetail({
     required this.id,
@@ -311,7 +376,13 @@ class ExchangeDetail {
     this.refundMethod,
     this.refundBank,
     this.replacementOrder,
+    this.settlement,
   });
+
+  /// Đổi tại nhà một chuyến: null với yêu cầu cũ (hai chuyến) và đổi tại cửa hàng.
+  final ExchangeSettlement? settlement;
+
+  bool get oneTrip => settlement?.oneTrip ?? false;
 
   /// [ExchangeMethod.inStore] hoặc [ExchangeMethod.atHome].
   final String method;
@@ -321,14 +392,27 @@ class ExchangeDetail {
 
   bool get atHome => method == ExchangeMethod.atHome;
 
-  /// Còn phải trả qua payOS cho đơn thay thế (đổi tại nhà, hàng mới đắt hơn).
-  double get remainingToPay => replacementOrder?.remainingToPay ?? 0;
+  /// Đơn gốc mua ghi nợ: hàng mới đắt hơn thì chênh lệch cộng vào nợ khi đổi xong, không trả qua payOS.
+  bool get onCredit => settlement?.originalSettlement == ExchangeOriginal.credit;
+
+  /// Còn phải trả qua payOS cho đơn thay thế (đổi tại nhà, hàng mới đắt hơn). Đơn ghi nợ: 0, vì phần còn lại
+  /// của đơn thay thế là nợ, không phải tiền phải trả trước.
+  double get remainingToPay => onCredit ? 0 : replacementOrder?.remainingToPay ?? 0;
+
+  /// Phần chênh lệch sẽ cộng vào nợ (đơn ghi nợ, hàng mới đắt hơn); 0 khi không có.
+  double get debtToAdd => onCredit ? (difference ?? 0).clamp(0, double.infinity).toDouble() : 0;
 
   /// Nhãn trạng thái: đổi tại nhà đã chốt thì nói tiếp đang chờ trả tiền hay đang giao (không có trạng thái riêng).
   String get progressLabel {
     final order = replacementOrder;
+    if (oneTrip && status == ExchangeStatus.approved && order != null) {
+      return remainingToPay > 0 ? 'Chờ bạn thanh toán chênh lệch' : 'Đang chuẩn bị giao đổi';
+    }
+    if (oneTrip && status == ExchangeStatus.rejected && settlement?.doorFailureReason != null) {
+      return 'Không đổi được khi giao';
+    }
     if (status == ExchangeStatus.completed && atHome && order != null) {
-      if (order.remainingToPay > 0) return 'Chờ bạn thanh toán chênh lệch';
+      if (remainingToPay > 0) return 'Chờ bạn thanh toán chênh lệch';
       if (order.orderStatus != 'COMPLETED') return 'Đang giao hàng mới';
     }
     return ExchangeStatus.label(status);
@@ -338,11 +422,32 @@ class ExchangeDetail {
   String get progressHint {
     if (!atHome) return ExchangeStatus.hint(status);
     final order = replacementOrder;
+    final one = settlement;
+    if (one != null && one.oneTrip) {
+      return switch (status) {
+        ExchangeStatus.requested => 'Cửa hàng đang xem yêu cầu. Khi đồng ý, cửa hàng giao hàng mới và nhận hàng cũ trong cùng một chuyến.',
+        ExchangeStatus.approved when order != null && remainingToPay > 0 =>
+          'Hàng mới đắt hơn: vui lòng thanh toán phần chênh lệch trong 3 ngày để cửa hàng giao hàng. Quá hạn, yêu cầu tự huỷ.',
+        ExchangeStatus.approved when debtToAdd > 0 =>
+          'Hàng mới đắt hơn: phần chênh lệch được cộng vào nợ khi đổi xong, bạn không cần thanh toán trước. Cửa hàng sẽ '
+              'giao hàng mới và nhận hàng cũ trong cùng một chuyến; khi giao, nhân viên gọi video để cửa hàng kiểm tra hàng cũ.',
+        ExchangeStatus.approved =>
+          'Cửa hàng sẽ giao hàng mới và nhận hàng cũ trong cùng một chuyến. Khi giao, nhân viên gọi video để cửa hàng '
+              'kiểm tra hàng cũ; hàng cũ phải còn nguyên như lúc mua.',
+        ExchangeStatus.completed => 'Đã đổi xong tại nhà.',
+        ExchangeStatus.rejected when one.doorFailureReason != null && onCredit =>
+          'Hàng cũ chưa đạt khi kiểm tra nên chưa đổi. Hàng mới đã mang về cửa hàng; nợ của bạn không thay đổi.',
+        ExchangeStatus.rejected when one.doorFailureReason != null =>
+          'Hàng cũ chưa đạt khi kiểm tra nên chưa đổi. Hàng mới đã mang về cửa hàng; tiền bạn đã trả qua payOS sẽ được '
+              'cửa hàng chuyển khoản hoàn.',
+        _ => ExchangeStatus.hint(status),
+      };
+    }
     return switch (status) {
       ExchangeStatus.approved => 'Cửa hàng đã đồng ý. Nhân viên cửa hàng sẽ đến lấy hàng cần đổi tại địa chỉ bạn chọn.',
       ExchangeStatus.readyToComplete =>
         'Đã kiểm tra xong. Cửa hàng sẽ chốt tiền chênh lệch rồi giao hàng mới tới bạn.',
-      ExchangeStatus.completed when order != null && order.remainingToPay > 0 =>
+      ExchangeStatus.completed when order != null && remainingToPay > 0 =>
         'Hàng mới đắt hơn hàng đổi lại. Vui lòng thanh toán phần chênh lệch để cửa hàng giao hàng.',
       ExchangeStatus.completed when order != null && order.orderStatus != 'COMPLETED' =>
         'Đã chốt đổi hàng. Cửa hàng đang chuẩn bị và giao hàng mới tới bạn.',
@@ -412,5 +517,6 @@ class ExchangeDetail {
         refundMethod: json['refundMethod'] as String?,
         refundBank: ExchangeRefundBank.fromJson(json['refundBank']),
         replacementOrder: ExchangeReplacementOrder.fromJson(json['replacement']),
+        settlement: ExchangeSettlement.fromJson(json['settlement']),
       );
 }

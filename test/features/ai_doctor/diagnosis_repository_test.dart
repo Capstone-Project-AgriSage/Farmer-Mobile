@@ -183,6 +183,26 @@ void main() {
       expect(DiagnosisCase.fromJson(caseJson('c2', cropType: 'CORN')).cropDisplay, 'Bắp (ngô)');
     });
 
+    test('dòng lịch sử AI chưa chắc (D20): "A hoặc B", không nhận ra, server cũ không gửi gợi ý', () {
+      Map<String, dynamic> row(Map<String, dynamic> extra) => {
+            'id': 's1', 'caseNumber': 'DG-1', 'status': 'AI_COMPLETED', 'submittedAt': '2026-12-06T15:00:00Z',
+            'diseaseCode': 'DRAGONFRUIT_STEM_CANKER', 'diseaseName': 'Bệnh đốm nâu', 'certainty': 'UNCERTAIN',
+            ...extra,
+          };
+      final pair = DiagnosisSummary.fromJson(row({
+        'hint': 'RETAKE_PHOTO_OR_ASK_STORE',
+        'alternativeDiseaseCode': 'DRAGONFRUIT_ANTHRACNOSE',
+        'alternativeDiseaseName': 'Bệnh thán thư',
+      }));
+      expect(pair.uncertainDisplay, 'Có thể là Bệnh đốm nâu hoặc Bệnh thán thư');
+      final unknown = DiagnosisSummary.fromJson(row({'hint': 'PHOTO_NOT_RECOGNIZED'}));
+      expect(unknown.notRecognized, isTrue);
+      expect(unknown.uncertainDisplay, 'AI chưa nhận ra ảnh này');
+      expect(DiagnosisSummary.fromJson(row({})).uncertainDisplay, 'Có thể là Bệnh đốm nâu');
+      final confident = DiagnosisSummary.fromJson(row({'certainty': 'CONFIDENT'}));
+      expect(confident.uncertainDisplay, isNull);
+    });
+
     test('tên cây trong danh mục, kể cả mã chưa biết', () {
       expect(Crops.label('CORN'), 'Bắp (ngô)');
       expect(Crops.label(null), 'Lúa');

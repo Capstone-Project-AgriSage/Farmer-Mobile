@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/utils/money.dart';
 import '../../../router/app_router.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../ai_doctor/data/diagnosis_models.dart' show Treatment, treatmentTypeLabel;
@@ -42,7 +43,10 @@ class _AdvisoryResultScreenState extends ConsumerState<AdvisoryResultScreen> {
   String? _crop;
   String? _areaError;
   late AdvisoryQuery _query;
+
+  /// Sản phẩm đang được thêm vào giỏ, hoặc [_bundleId] khi đang thêm cả bộ đề xuất.
   String? _addingId;
+  static const _bundleId = '__bundle__';
 
   @override
   void initState() {
@@ -98,6 +102,41 @@ class _AdvisoryResultScreenState extends ConsumerState<AdvisoryResultScreen> {
   void _pickStage(String? stage) {
     _stage = stage;
     _apply();
+  }
+
+  /// Thêm cả bộ đề xuất bằng một lần bấm: hoặc mọi sản phẩm của bộ vào giỏ, hoặc không sản phẩm nào.
+  Future<void> _addBundle(List<AdvisoryProduct> bundle) async {
+    if (bundle.isEmpty || _addingId != null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _addingId = _bundleId);
+    try {
+      await ref.read(cartProvider.notifier).addPlans([
+        for (final p in bundle)
+          (
+            storeProductId: p.storeProductId,
+            lines: [for (final line in p.plan!.lines) (packagingId: line.packagingId, quantity: line.quantity)],
+          ),
+      ]);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Đã thêm bộ đề xuất (${bundle.length} sản phẩm) vào giỏ hàng.'),
+          action: SnackBarAction(label: 'Xem giỏ', onPressed: () => context.push(AppRoutes.cart)),
+        ));
+    } on CartPlanPartlyAdded catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('Chỉ thêm được một phần bộ đề xuất: ${e.cause.message} Bác xem lại giỏ hàng.'),
+          action: SnackBarAction(label: 'Xem giỏ', onPressed: () => context.push(AppRoutes.cart)),
+        ));
+    } on ApiException catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('Chưa thêm bộ đề xuất vào giỏ hàng: ${e.message}')));
+    } finally {
+      if (mounted) setState(() => _addingId = null);
+    }
   }
 
   Future<void> _addToCart(AdvisoryProduct p) async {
@@ -208,6 +247,15 @@ class _AdvisoryResultScreenState extends ConsumerState<AdvisoryResultScreen> {
         );
 
     return [
+      if (r.hasProducts) ...[
+        _BundleCard(
+          bundle: r.suggestedBundle,
+          hasArea: hasArea,
+          adding: _addingId == _bundleId,
+          onAdd: () => _addBundle(r.suggestedBundle),
+        ),
+        const SizedBox(height: 12),
+      ],
       if (r.careGuidance.isNotEmpty) ...[
         SectionCard(
           icon: Icons.agriculture_outlined,
@@ -253,6 +301,66 @@ class _AdvisoryResultScreenState extends ConsumerState<AdvisoryResultScreen> {
         ),
       ),
     ];
+  }
+}
+
+/// Bộ đề xuất: sản phẩm xếp đầu của mỗi nhóm, thêm vào giỏ bằng một lần bấm. Chưa có diện tích thì nhắc nhập.
+class _BundleCard extends StatelessWidget {
+  const _BundleCard({required this.bundle, required this.hasArea, required this.adding, required this.onAdd});
+
+  final List<AdvisoryProduct> bundle;
+  final bool hasArea;
+  final bool adding;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = bundle.fold<double>(0, (sum, p) => sum + p.plan!.totalAmount);
+    return SectionCard(
+      icon: Icons.shopping_basket_outlined,
+      title: 'Bộ đề xuất',
+      child: Column(
+        key: const Key('advisory_bundle'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (bundle.isEmpty)
+            Text(
+              hasArea
+                  ? 'Chưa có sản phẩm nào vừa còn hàng vừa có số lượng cho ruộng của bạn. Bạn chọn từng sản phẩm bên dưới.'
+                  : 'Có diện tích ruộng (bấm "Tính số lượng cần mua") thì thêm được cả bộ đề xuất vào giỏ bằng một lần bấm.',
+              key: const Key('advisory_bundle_hint'),
+              style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+            )
+          else ...[
+            Text('Sản phẩm được gợi ý đầu tiên của mỗi nhóm, đủ cho ruộng của bạn:',
+                style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            for (final p in bundle)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '• ${p.name}: ${p.plan!.lines.map((l) => '${l.quantity} × ${l.packagingName}').join(', ')}'
+                  '  (${formatVnd(p.plan!.totalAmount)})',
+                  style: AppTextStyles.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 4),
+            Text('Các sản phẩm khác bên dưới dùng thay thế, không cần mua hết.',
+                style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              key: const Key('advisory_add_bundle'),
+              onPressed: adding ? null : onAdd,
+              style: ElevatedButton.styleFrom(minimumSize: const Size(0, 48)),
+              icon: adding
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.add_shopping_cart_rounded, size: 20),
+              label: Text('Thêm bộ đề xuất vào giỏ · ${formatVnd(total)}'),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

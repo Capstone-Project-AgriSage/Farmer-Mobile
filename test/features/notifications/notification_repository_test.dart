@@ -113,6 +113,11 @@ void main() {
       expect(route('CREDIT_PROFILE'), '/debt');
     });
 
+    test('DEBT_ACCOUNT (nhắc nợ theo mốc, gom các khoản cùng hạn) → công nợ', () {
+      // Như thông báo thật ngày 11/12: "Hôm nay là hạn trả nợ", data.entityId là id tài khoản nợ.
+      expect(route('DEBT_ACCOUNT', id: 'acc-1'), '/debt');
+    });
+
     test('SALES_RETURN → chi tiết trả hàng; REFUND → đơn (hoặc danh sách trả hàng)', () {
       expect(route('SALES_RETURN', id: 'r1'), '/returns/r1');
       expect(route('REFUND', orderId: 'o4'), '/orders/o4');

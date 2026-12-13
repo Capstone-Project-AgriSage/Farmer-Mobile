@@ -40,6 +40,7 @@ class ExchangeRepository {
     required List<ReturnLineRequest> lines,
     required List<ReplacementChoice> replacements,
     String method = ExchangeMethod.inStore,
+    String? evidenceImageUrl,
     String? pickupAddressId,
     String? refundMethod,
     ExchangeRefundBank? refundBank,
@@ -55,6 +56,7 @@ class ExchangeRepository {
               lines: lines,
               replacements: replacements,
               method: method,
+              evidenceImageUrl: evidenceImageUrl,
               pickupAddressId: pickupAddressId,
               refundMethod: refundMethod,
               refundBank: refundBank,
@@ -75,6 +77,7 @@ class ExchangeRepository {
     required List<ReturnLineRequest> lines,
     required List<ReplacementChoice> replacements,
     String method = ExchangeMethod.inStore,
+    String? evidenceImageUrl,
     String? pickupAddressId,
     String? refundMethod,
     ExchangeRefundBank? refundBank,
@@ -85,6 +88,7 @@ class ExchangeRepository {
       'orderId': orderId,
       'requestKey': requestKey,
       'reason': reason.trim(),
+      if (evidenceImageUrl != null) 'evidenceImageUrl': evidenceImageUrl,
       'items': [for (final l in lines) l.toJson()],
       'replacements': [for (final r in replacements) r.toJson()],
       if (atHome) 'method': ExchangeMethod.atHome,
@@ -93,6 +97,12 @@ class ExchangeRepository {
       if (bank != null) 'refundBank': bank.toJson(),
     };
   }
+
+  Future<void> checkReplacements(String orderId, List<ReplacementChoice> replacements) => apiCall(
+    () async { await _dio.post<void>('/api/me/exchanges/check-replacements', data: {
+      'orderId': orderId, 'replacements': [for (final r in replacements) r.toJson()],
+    }); }, map: _createError,
+  );
 
   static ApiException _createError(ApiException e) {
     final d = e.detail ?? '';

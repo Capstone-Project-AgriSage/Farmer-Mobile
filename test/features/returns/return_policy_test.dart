@@ -13,10 +13,10 @@ import '../../helpers/auth_fakes.dart';
 import '../../helpers/order_fakes.dart';
 import '../../helpers/return_fakes.dart';
 
-// The store's return and exchange policy (FLOW_4 §6, 2026-12-03): within 30 days of receipt, in whole selling units.
+// The store's return and exchange policy (FLOW_4 §6, 2026-12-03): within 7 days of receipt, in whole selling units.
 // The server enforces it; the app says it up front and translates the refusals.
 
-const _closed = 'Đã quá 30 ngày kể từ ngày nhận hàng nên đơn này không còn đổi hoặc trả được (chính sách đổi trả của cửa hàng).';
+const _closed = 'Đã quá 7 ngày kể từ ngày nhận hàng nên đơn này không còn đổi hoặc trả được (chính sách đổi trả của cửa hàng).';
 
 Future<AppHarness> open(WidgetTester tester, String route, {void Function(AppHarness)? setup}) async {
   final h = AppHarness()..signIn();
@@ -32,14 +32,14 @@ String textOf(WidgetTester tester, String key) => tester.widget<Text>(find.byKey
 void main() {
   lockTests();
   group('Màn trả hàng', () {
-    testWidgets('nói chính sách 30 ngày, nguyên quy cách và hạn của từng món', (tester) async {
+    testWidgets('nói chính sách 7 ngày, nguyên quy cách và hạn của từng món', (tester) async {
       await open(tester, '/orders/o1/return',
           setup: (h) => h.returns.returnables['o1'] = returnableOf(deadline: '2026-12-31'));
-      expect(find.textContaining('trong 30 ngày kể từ ngày nhận hàng, nguyên quy cách bán'), findsOneWidget);
+      expect(find.textContaining('trong 7 ngày kể từ ngày nhận hàng, nguyên quy cách bán'), findsOneWidget);
       expect(textOf(tester, 'ret_deadline_oi1'), 'Trả đến hết ngày 31/12/2026');
     });
 
-    testWidgets('quá 30 ngày: hiện câu của cửa hàng, không có form', (tester) async {
+    testWidgets('quá 7 ngày: hiện câu của cửa hàng, không có form', (tester) async {
       await open(tester, '/orders/o1/return',
           setup: (h) => h.returns.returnables['o1'] =
               returnableOf(fulfilled: 50, returned: 50, blockedReason: _closed));
@@ -59,7 +59,7 @@ void main() {
     testWidgets('nói chính sách và hạn đổi của từng món', (tester) async {
       await open(tester, '/orders/o1/exchange',
           setup: (h) => h.exchanges.exchangeables['o1'] = returnableOf(deadline: '2026-12-31'));
-      expect(find.textContaining('Cửa hàng nhận đổi trong 30 ngày kể từ ngày nhận hàng'), findsOneWidget);
+      expect(find.textContaining('Cửa hàng nhận đổi trong 7 ngày kể từ ngày nhận hàng'), findsOneWidget);
       expect(textOf(tester, 'exc_deadline_oi1'), 'Đổi đến hết ngày 31/12/2026');
     });
   });
@@ -72,7 +72,7 @@ void main() {
       final old = Returnable.fromJson(returnableJson());
       expect(old.items.first.deadline, isNull);
       expect(old.blockedReason, isNull);
-      expect(returnWindowDays, 30);
+      expect(returnWindowDays, 7);
     });
   });
 
@@ -85,7 +85,7 @@ void main() {
         );
 
     final cases = <String, String>{
-      'The 30-day return window after receipt has passed (last day 2026-11-30).': 'Đã quá 30 ngày kể từ ngày nhận hàng',
+      'The 7-day return window after receipt has passed (last day 2026-11-30).': 'Đã quá 7 ngày kể từ ngày nhận hàng',
       'Goods come back in whole selling units: the quantity of order item x must be a multiple of 25.':
           'nguyên quy cách bán',
     };

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app_harness.dart';
 import '../../helpers/catalog_fakes.dart';
+import '../../helpers/profile_fakes.dart';
 
 const _net = ApiException(
     kind: ApiErrorKind.network,
@@ -20,6 +21,10 @@ Future<AppHarness> open(WidgetTester tester, String route,
   setup?.call(h);
   await h.pump(tester, initial: route);
   await tester.pumpAndSettle();
+  if (route == '/cart' && find.byKey(const Key('cart_select_all')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('cart_select_all')));
+    await tester.pumpAndSettle();
+  }
   return h;
 }
 
@@ -325,6 +330,24 @@ void main() {
       expect(tester.widget<IconButton>(find.byKey(const Key('qty_minus'))).onPressed, isNull);
     });
 
+    testWidgets('hiện số còn mua theo quy cách; không tăng quá tồn và hết hàng thì khoá mua', (tester) async {
+      await open(tester, '/products/p1', setup: (h) => seedDetail(h,
+          json: detailJson(packagings: [
+            {'id': 'kg', 'unitName': 'Kilogram', 'symbol': 'kg', 'conversionToBase': 1, 'isBaseUnit': true, 'price': 32000, 'availableQuantity': 2},
+            {'id': 'bao', 'unitName': 'Bao', 'packagingName': 'Bao 25 kg', 'conversionToBase': 25, 'isBaseUnit': false, 'price': 780000, 'availableQuantity': 0},
+          ])));
+      expect(find.textContaining('Còn 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('qty_plus')));
+      await tester.pumpAndSettle();
+      expect(_qty(tester, find.byType(Scaffold).first), 2);
+      expect(tester.widget<IconButton>(find.byKey(const Key('qty_plus'))).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('pack_bao')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Hết hàng'), findsOneWidget);
+      expect(tester.widget<OutlinedButton>(find.byKey(const Key('add_to_cart'))).onPressed, isNull);
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('buy_now'))).onPressed, isNull);
+    });
+
     testWidgets('đang thêm: nút khoá, bấm đúp chỉ gửi một lần', (tester) async {
       final gate = Completer<void>();
       final h = await open(tester, '/products/p1', setup: (h) {
@@ -368,7 +391,8 @@ void main() {
 
       expect(find.byKey(const Key('detail_no_price')), findsOneWidget);
       expect(find.textContaining('liên hệ cửa hàng'), findsOneWidget);
-      final btn = tester.widget<ElevatedButton>(find.byKey(const Key('add_to_cart')));
+      final btn = tester.widget<OutlinedButton>(find.byKey(const Key('add_to_cart')));
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('buy_now'))).onPressed, isNull);
       expect(btn.onPressed, isNull);
       expect(find.descendant(of: find.byKey(const Key('add_to_cart')), matching: find.text('Chưa có giá')),
           findsOneWidget);
@@ -406,8 +430,49 @@ void main() {
   });
 
   group('Giỏ hàng', () {
+    testWidgets('chỉ tính sản phẩm tick và chuyển đúng lựa chọn sang xác nhận', (tester) async {
+      final h = AppHarness()..signIn();
+      h.cart.cart = cartOf([line('a'), line('b')]);
+      await h.pump(tester, initial: '/cart');
+      await tester.pumpAndSettle();
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('cart_select_a')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tạm tính (1 sản phẩm)'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '780.000 đ');
+      await tester.tap(find.byKey(const Key('cart_checkout')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sản phẩm (1)'), findsOneWidget);
+    });
     Finder lineTile(String id) => find.byKey(Key('cart_line_$id'));
     Finder inLine(String id, Key key) => find.descendant(of: lineTile(id), matching: find.byKey(key));
+
+    testWidgets('hết hàng sau khi thêm: mở lại app cập nhật giỏ, giữ dòng và khoá đặt hàng', (tester) async {
+      final h = await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([
+        line('a', availableQuantity: 2),
+      ]));
+      expect(find.textContaining('Còn 2'), findsOneWidget);
+      h.cart.cart = cartOf([line('a', availableQuantity: 0, stockStatus: 'OUT_OF_STOCK')]);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(lineTile('a'), findsOneWidget);
+      expect(find.textContaining('Hết hàng'), findsOneWidget);
+      expect(tester.widget<IconButton>(inLine('a', const Key('qty_plus'))).onPressed, isNull);
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('cart_checkout'))).onPressed, isNull);
+    });
+
+    testWidgets('kiểm tra lại khi bấm đặt hàng: tồn vừa hết thì ở lại giỏ', (tester) async {
+      final h = await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([
+        line('a', availableQuantity: 2),
+      ]));
+      h.cart.cart = cartOf([line('a', availableQuantity: 0, stockStatus: 'OUT_OF_STOCK')]);
+      await tester.tap(find.byKey(const Key('cart_checkout')));
+      await tester.pumpAndSettle();
+      expect(h.location, '/cart');
+      expect(h.orders.calls, isNot(contains('checkout')));
+      expect(find.textContaining('Hết hàng'), findsOneWidget);
+    });
 
     testWidgets('mở giỏ luôn tải lại từ server (giá mới nhất)', (tester) async {
       final h = await open(tester, '/cart', setup: (h) => h.cart.cart = cartOf([line('a')]));
@@ -618,8 +683,128 @@ void main() {
     await tester.tap(find.byKey(const Key('cart_button')));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const Key('cart_select_all')));
+    await tester.pumpAndSettle();
     expect(h.cart.cart.lines.single.quantity, 3);
     expect(find.text('Bao 25 kg · 780.000 đ'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('cart_subtotal'))).data, '2.340.000 đ');
+  });
+
+  group('Mua ngay', () {
+    void seedBuyNow(AppHarness h, {List<CartLine> cart = const []}) {
+      h.catalog.details['p1'] = ProductDetail.fromJson(detailJson());
+      h.catalog.all = [product('p1', categoryId: 'c1')];
+      h.cart.prices['p2|chai'] = 120000;
+      h.cart.cart = cartOf(cart);
+      h.profile.addresses = [makeAddress('home', isDefault: true, name: 'Trần Văn Hải', line: 'Ấp 3')];
+    }
+
+    final other = line('x', productId: 'p2', packagingId: 'chai', name: 'Thuốc B', packaging: 'Chai 1 L');
+
+    Future<void> tapBuyNow(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('pack_bao')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('qty_plus')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('buy_now')));
+      await tester.pumpAndSettle();
+    }
+
+    List<String> cartKeys(AppHarness h) =>
+        [for (final l in h.cart.cart.lines) '${l.storeProductId}:${l.productPackagingId}:${l.quantity}'];
+
+    testWidgets('giỏ trống: không hỏi, mở thẳng màn xác nhận với đúng sản phẩm + số lượng', (tester) async {
+      final h = await open(tester, '/products/p1', setup: seedBuyNow);
+      await tapBuyNow(tester);
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(h.cart.calls, contains('add:p1:bao:2'));
+      expect(find.text('Xác nhận đặt hàng'), findsOneWidget);
+      expect(find.byKey(const Key('buy_now_note')), findsOneWidget);
+      expect(find.text('Bao 25 kg × 2'), findsOneWidget);
+
+      // Quay lại mà không đặt: giỏ trở về như trước (trống).
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(h.cart.cart.isEmpty, isTrue);
+    });
+
+    testWidgets('giỏ có món khác, "Chỉ mua sản phẩm này": đơn chỉ có món này, quay lại thì giỏ cũ còn nguyên',
+        (tester) async {
+      final h = await open(tester, '/products/p1', setup: (h) => seedBuyNow(h, cart: [other]));
+      await tapBuyNow(tester);
+
+      expect(find.textContaining('đang có 1 sản phẩm khác'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('buy_now_only_this')));
+      await tester.pumpAndSettle();
+
+      expect(cartKeys(h), ['p1:bao:2']);
+      expect(find.text('Thuốc B'), findsNothing);
+      expect(find.byKey(const Key('buy_now_note')), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(cartKeys(h), ['p2:chai:1']);
+    });
+
+    testWidgets('"Chỉ mua sản phẩm này" rồi đặt hàng: đơn tạo từ giỏ chỉ có món này, món cũ trả lại giỏ',
+        (tester) async {
+      final h = await open(tester, '/products/p1', setup: (h) => seedBuyNow(h, cart: [other]));
+      await tapBuyNow(tester);
+      await tester.tap(find.byKey(const Key('buy_now_only_this')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('order_agree')));
+      await tester.tap(find.byKey(const Key('order_agree')));
+      await tester.pump();
+      expect(cartKeys(h), ['p1:bao:2']);
+      await tester.tap(find.byKey(const Key('checkout_submit')));
+      await tester.pumpAndSettle();
+
+      expect(h.orders.calls, contains('checkout'));
+      expect(cartKeys(h), ['p2:chai:1']);
+    });
+
+    testWidgets('"Mua cùng cả giỏ": thêm vào giỏ và đặt cả giỏ', (tester) async {
+      final h = await open(tester, '/products/p1', setup: (h) => seedBuyNow(h, cart: [other]));
+      await tapBuyNow(tester);
+      await tester.tap(find.byKey(const Key('buy_now_with_cart')));
+      await tester.pumpAndSettle();
+
+      expect(cartKeys(h), ['p2:chai:1', 'p1:bao:2']);
+      expect(find.byKey(const Key('buy_now_note')), findsNothing);
+      expect(find.text('Thuốc B'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(cartKeys(h), ['p2:chai:1', 'p1:bao:2']);
+    });
+
+    testWidgets('huỷ hộp thoại: không đổi giỏ, ở lại trang sản phẩm', (tester) async {
+      final h = await open(tester, '/products/p1', setup: (h) => seedBuyNow(h, cart: [other]));
+      await tapBuyNow(tester);
+      await tester.tap(find.byKey(const Key('buy_now_cancel')));
+      await tester.pumpAndSettle();
+
+      expect(cartKeys(h), ['p2:chai:1']);
+      expect(find.text('Chi tiết sản phẩm'), findsOneWidget);
+    });
+
+    testWidgets('sản phẩm bị từ chối: báo lỗi, giỏ cũ được trả lại, không mở màn xác nhận', (tester) async {
+      final h = await open(tester, '/products/p1', setup: (h) {
+        seedBuyNow(h, cart: [other]);
+        h.cart.addErrors['bao'] = const ApiException(
+            kind: ApiErrorKind.businessRule,
+            statusCode: 422,
+            message: 'Sản phẩm hoặc quy cách này hiện không thể đặt mua.');
+      });
+      await tapBuyNow(tester);
+      await tester.tap(find.byKey(const Key('buy_now_only_this')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sản phẩm hoặc quy cách này hiện không thể đặt mua.'), findsOneWidget);
+      expect(cartKeys(h), ['p2:chai:1']);
+      expect(find.text('Xác nhận đặt hàng'), findsNothing);
+    });
   });
 }

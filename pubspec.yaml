@@ -46,6 +46,8 @@ dependencies:
   # Bản đồ theo dõi tài xế đang giao (FLOW_2 §9a), nền OpenStreetMap, không cần key
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
+  zxing2: ^0.2.4
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:

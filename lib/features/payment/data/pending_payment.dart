@@ -28,6 +28,7 @@ class PendingPayment {
     required this.userId,
     this.orderId,
     this.expiresAt,
+    this.choices = const [],
   });
 
   final String paymentId;
@@ -45,6 +46,10 @@ class PendingPayment {
   final String? orderId;
   final DateTime? expiresAt;
 
+  /// Trả nợ theo khoản tự chọn: các khoản và số tiền, để "Thanh toán lại" trừ đúng các khoản đó.
+  /// Rỗng = trừ khoản đến hạn sớm nhất trước.
+  final List<DebtChoice> choices;
+
   bool get isDebtRepayment => context == PaymentContext.debtRepayment;
 
   /// Cổng thanh toán thử đánh dấu link bằng `simulated=1`.
@@ -59,6 +64,7 @@ class PendingPayment {
     required String context,
     required String userId,
     String? orderId,
+    List<DebtChoice> choices = const [],
   }) =>
       PendingPayment(
         paymentId: link.paymentId,
@@ -69,6 +75,7 @@ class PendingPayment {
         userId: userId,
         orderId: orderId,
         expiresAt: link.expiresAt,
+        choices: choices,
       );
 
   Map<String, dynamic> toJson() => {
@@ -80,6 +87,7 @@ class PendingPayment {
         'userId': userId,
         'orderId': orderId,
         'expiresAt': expiresAt?.toUtc().toIso8601String(),
+        if (choices.isNotEmpty) 'choices': [for (final c in choices) c.toJson()],
       };
 
   static PendingPayment? fromJson(Map<String, dynamic> json) {
@@ -97,6 +105,10 @@ class PendingPayment {
       userId: userId,
       orderId: json['orderId'] as String?,
       expiresAt: expires is String ? DateTime.tryParse(expires) : null,
+      choices: [
+        for (final c in (json['choices'] is List ? json['choices'] as List : const []))
+          if (DebtChoice.fromJson(c) case final choice?) choice,
+      ],
     );
   }
 }

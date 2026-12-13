@@ -22,16 +22,46 @@ class CartScreen extends ConsumerStatefulWidget {
   ConsumerState<CartScreen> createState() => _CartScreenState();
 }
 
-class _CartScreenState extends ConsumerState<CartScreen> {
+class _CartScreenState extends ConsumerState<CartScreen> with WidgetsBindingObserver {
   /// Dòng đang gửi lên server: khoá nút của dòng đó để khỏi bấm dồn.
   final Set<String> _busy = {};
   bool _clearing = false;
+  bool _checkingStock = false;
+  final Set<String> _selected = {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Giá có thể đã đổi từ lần xem trước: luôn lấy giỏ mới khi mở màn.
     Future.microtask(() => ref.read(cartProvider.notifier).refresh());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && (ModalRoute.of(context)?.isCurrent ?? false) && _busy.isEmpty && !_checkingStock) {
+      ref.read(cartProvider.notifier).refresh();
+    }
+  }
+
+  Future<void> _checkout() async {
+    if (_checkingStock || _busy.isNotEmpty || _clearing) return;
+    setState(() => _checkingStock = true);
+    try {
+      await ref.read(cartProvider.notifier).refresh();
+      if (!mounted) return;
+      final latest = ref.read(cartProvider).asData?.value;
+      final chosen = latest?.selected(_selected);
+      if (chosen == null) { _toast('Chưa kiểm tra được tồn kho. Vui lòng thử lại.'); return; }
+      if (!chosen.canCheckout) { _toast('Giỏ có hàng hết hoặc vượt số lượng còn mua được. Vui lòng kiểm tra lại.'); return; }
+      context.push(AppRoutes.orderConfirm, extra: chosen.lines.map((l) => l.id).toSet());
+    } finally { if (mounted) setState(() => _checkingStock = false); }
   }
 
   void _toast(String m) {
@@ -88,6 +118,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     final cartAsync = ref.watch(cartProvider);
     final cart = cartAsync.valueOrNull;
     final notifier = ref.read(cartProvider.notifier);
+    final selectedCart = cart?.selected(_selected);
 
     return Scaffold(
       backgroundColor: AppColors.surfaceSubtle,
@@ -137,19 +168,33 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (cart.hasUnavailable)
+                    CheckboxListTile(
+                      key: const Key('cart_select_all'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Chọn tất cả'),
+                      value: cart.lines.every((l) => _selected.contains(l.id)),
+                      onChanged: (_clearing || _busy.isNotEmpty) ? null : (value) => setState(() {
+                        _selected.clear();
+                        if (value == true) _selected.addAll(cart.lines.map((l) => l.id));
+                      }),
+                    ),
+                    if (selectedCart?.hasUnavailable == true)
                       const _CartWarning(
                         key: Key('cart_unavailable_banner'),
-                        text: 'Có sản phẩm không thể đặt mua. Hãy xoá các sản phẩm này để tiếp tục.',
+                        text: 'Có sản phẩm không thể đặt mua. Hãy bỏ chọn hoặc xoá các sản phẩm này để tiếp tục.',
                       ),
-                    if (cart.hasStockShortage)
+                    if (selectedCart?.hasStockShortage == true)
                       const _CartWarning(
                         key: Key('cart_stock_banner'),
-                        text: 'Cửa hàng không đủ hàng cho một số sản phẩm. Hãy giảm số lượng hoặc xoá để tiếp tục.',
+                        text: 'Cửa hàng không đủ hàng cho một số sản phẩm. Hãy giảm số lượng, bỏ chọn hoặc xoá để tiếp tục.',
                       ),
                     for (final line in cart.lines) ...[
                       _CartLineTile(
                         line: line,
+                        selected: _selected.contains(line.id),
+                        onSelected: (value) => setState(() {
+                          if (value) { _selected.add(line.id); } else { _selected.remove(line.id); }
+                        }),
                         busy: _busy.contains(line.id) || _clearing,
                         onQuantity: (q) => _lineAction(
                             line.id, () => notifier.setQuantity(line.id, q)),
@@ -183,7 +228,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
       ),
       bottomNavigationBar: (cart == null || cart.isEmpty)
           ? null
-          : _CheckoutBar(cart: cart, busy: _busy.isNotEmpty || _clearing),
+          : _CheckoutBar(cart: selectedCart!, busy: _busy.isNotEmpty || _clearing || _checkingStock || cartAsync.isLoading, onCheckout: _checkout),
     );
   }
 }
@@ -192,11 +237,15 @@ class _CartLineTile extends StatelessWidget {
   const _CartLineTile({
     required this.line,
     required this.busy,
+    required this.selected,
+    required this.onSelected,
     required this.onQuantity,
     required this.onRemove,
   });
 
   final CartLine line;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
   final bool busy;
   final ValueChanged<int> onQuantity;
   final VoidCallback onRemove;
@@ -223,11 +272,12 @@ class _CartLineTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Checkbox(key: Key('cart_select_${line.id}'), value: selected, onChanged: busy ? null : (v) => onSelected(v == true)),
           Opacity(
             opacity: available ? 1 : 0.5,
             child: SizedBox(
-              width: 76,
-              height: 76,
+              width: 52,
+              height: 52,
               child: ProductImage(
                   url: line.imageUrl,
                   iconSize: 30,
@@ -297,9 +347,13 @@ class _CartLineTile extends StatelessWidget {
                             fontWeight: FontWeight.w600)),
                   ),
                 ],
+                if (line.availableQuantity != null && !line.isShortOfStock) ...[
+                  const SizedBox(height: 6),
+                  Text('Còn ${line.availableQuantity} ${line.packagingName} có thể mua', key: Key('cart_available_${line.id}'), style: AppTextStyles.bodySmall.copyWith(color: AppColors.primary)),
+                ],
                 if (line.isShortOfStock) ...[
                   const SizedBox(height: 6),
-                  Text(line.stockNote ?? 'Cửa hàng không đủ hàng.',
+                  Text(line.stockStatus == 'OUT_OF_STOCK' || line.availableQuantity == 0 ? 'Hết hàng. Vui lòng bỏ sản phẩm này hoặc chờ cửa hàng bổ sung.' : line.stockNote ?? 'Cửa hàng không đủ hàng.',
                       key: Key('cart_stock_${line.id}'),
                       style: AppTextStyles.bodySmall.copyWith(
                           color: AppColors.statusWarning,
@@ -313,7 +367,7 @@ class _CartLineTile extends StatelessWidget {
                       QuantityStepper(
                         key: Key('cart_qty_${line.id}'),
                         value: line.quantity,
-                        max: CartRepository.maxQuantity,
+                        max: (line.availableQuantity ?? CartRepository.maxQuantity).clamp(1, CartRepository.maxQuantity).toInt(),
                         enabled: available && !busy,
                         compact: true,
                         onChanged: onQuantity,
@@ -376,10 +430,11 @@ class _CartLineTile extends StatelessWidget {
 }
 
 class _CheckoutBar extends StatelessWidget {
-  const _CheckoutBar({required this.cart, required this.busy});
+  const _CheckoutBar({required this.cart, required this.busy, required this.onCheckout});
 
   final Cart cart;
   final bool busy;
+  final VoidCallback onCheckout;
 
   @override
   Widget build(BuildContext context) {
@@ -421,7 +476,7 @@ class _CheckoutBar extends StatelessWidget {
             ElevatedButton(
               key: const Key('cart_checkout'),
               onPressed: (cart.canCheckout && !busy)
-                  ? () => context.push(AppRoutes.orderConfirm)
+                  ? onCheckout
                   : null,
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(0, 52),

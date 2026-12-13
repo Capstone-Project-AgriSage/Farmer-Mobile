@@ -28,6 +28,12 @@ final myCreditProvider = FutureProvider.autoDispose<CreditSummary?>((ref) {
   return ref.watch(creditRepositoryProvider).mine();
 });
 
+/// Hạn trả dự kiến của một đơn mua chịu đặt hôm nay (theo vụ đang nhận đơn). Lỗi = không hiện.
+final myCurrentSeasonProvider = FutureProvider.autoDispose<CurrentCropSeason>((ref) {
+  ref.watch(sessionProvider.select((s) => s.user?.id));
+  return ref.watch(creditRepositoryProvider).currentSeason();
+});
+
 class OrderListState {
   const OrderListState({
     this.status,

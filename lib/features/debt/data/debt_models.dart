@@ -94,6 +94,7 @@ class DebtEntrySummary {
     required this.status,
     required this.createdAt,
     this.orderNumber,
+    this.reducedAmount,
   });
 
   final String id;
@@ -102,6 +103,12 @@ class DebtEntrySummary {
   final double originalAmount;
   final double totalPaid;
   final double outstandingAmount;
+
+  /// Trả hàng, giảm nợ, xóa nợ (API cũ không gửi trường này).
+  final double? reducedAmount;
+
+  /// Nợ gốc = Đã trả + Đã giảm + Còn nợ.
+  double get reduced => reducedAmount ?? (originalAmount - totalPaid - outstandingAmount).clamp(0, double.infinity).toDouble();
   final DateTime dueDate;
   final bool isOverdue;
   final int overdueDays;
@@ -117,6 +124,7 @@ class DebtEntrySummary {
         orderNumber: json['orderNumber'] as String?,
         originalAmount: asDoubleOr0(json['originalAmount']),
         totalPaid: asDoubleOr0(json['totalPaid']),
+        reducedAmount: asDouble(json['reducedAmount']),
         outstandingAmount: asDoubleOr0(json['outstandingAmount']),
         dueDate: asDate(json['dueDate']) ?? DateTime.now(),
         isOverdue: json['isOverdue'] as bool? ?? false,
@@ -164,6 +172,64 @@ class DebtTransaction {
       );
 }
 
+/// Lý do xin gia hạn; backend chỉ nhận đúng bốn mã này.
+abstract final class ExtensionReason {
+  static const codes = ['MAT_MUA', 'THIEN_TAI', 'KHO_KHAN', 'KHAC'];
+
+  static String label(String code) => switch (code) {
+        'MAT_MUA' => 'Mất mùa',
+        'THIEN_TAI' => 'Thiên tai',
+        'KHO_KHAN' => 'Gia đình khó khăn',
+        'KHAC' => 'Lý do khác',
+        _ => code,
+      };
+}
+
+/// Lời xin gia hạn một khoản nợ (`DebtExtensionRequestResponse`). Nông dân chỉ xin;
+/// cửa hàng trả lời bằng cách dời hạn (APPROVED) hoặc từ chối kèm lý do (REJECTED).
+/// CLOSED: khoản nợ không còn tiền phải trả nên lời xin tự đóng.
+class DebtExtensionRequest {
+  const DebtExtensionRequest({
+    required this.id,
+    required this.debtEntryId,
+    required this.reasonCode,
+    required this.note,
+    required this.status,
+    required this.requestedAt,
+    this.decidedAt,
+    this.decisionNote,
+  });
+
+  static const pending = 'PENDING';
+  static const approved = 'APPROVED';
+  static const rejected = 'REJECTED';
+  static const closed = 'CLOSED';
+
+  final String id;
+  final String debtEntryId;
+  final String reasonCode;
+  final String note;
+  final String status;
+  final DateTime requestedAt;
+  final DateTime? decidedAt;
+  final String? decisionNote;
+
+  bool get isPending => status == pending;
+  bool get isRejected => status == rejected;
+  bool get isClosed => status == closed;
+
+  factory DebtExtensionRequest.fromJson(Map<String, dynamic> json) => DebtExtensionRequest(
+        id: json['id'] as String,
+        debtEntryId: json['debtEntryId'] as String? ?? '',
+        reasonCode: json['reasonCode'] as String? ?? '',
+        note: json['note'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        requestedAt: asDate(json['requestedAt']) ?? DateTime.now(),
+        decidedAt: asDate(json['decidedAt']),
+        decisionNote: json['decisionNote'] as String?,
+      );
+}
+
 /// Việc đã làm trên khoản nợ (khiếu nại, giữ nguyên, đổi hạn...).
 class DebtAction {
   const DebtAction({
@@ -184,6 +250,7 @@ class DebtAction {
         'ADJUST' => 'Cửa hàng điều chỉnh số tiền',
         'CANCEL' => 'Cửa hàng huỷ khoản nợ',
         'CHANGE_DUE_DATE' => 'Cửa hàng đổi hạn trả',
+        'ROLLOVER' => 'Cửa hàng gia hạn sang vụ sau',
         _ => type,
       };
 
@@ -254,6 +321,7 @@ class DebtEntryDetail {
     required this.payments,
     this.orderId,
     this.orderNumber,
+    this.reducedAmount,
   });
 
   final String id;
@@ -273,6 +341,12 @@ class DebtEntryDetail {
   final List<DebtAction> actions;
   final List<DebtTransaction> transactions;
   final List<DebtPaymentRef> payments;
+
+  /// Trả hàng, giảm nợ, xóa nợ (API cũ không gửi trường này).
+  final double? reducedAmount;
+
+  /// Nợ gốc = Đã trả + Đã giảm + Còn nợ.
+  double get reduced => reducedAmount ?? (originalAmount - totalPaid - outstandingAmount).clamp(0, double.infinity).toDouble();
 
   bool get isClosed => DebtStatus.isClosed(status) || outstandingAmount <= 0;
 
@@ -297,6 +371,7 @@ class DebtEntryDetail {
       orderNumber: json['orderNumber'] as String?,
       originalAmount: asDoubleOr0(json['originalAmount']),
       totalPaid: asDoubleOr0(json['totalPaid']),
+      reducedAmount: asDouble(json['reducedAmount']),
       outstandingAmount: asDoubleOr0(json['outstandingAmount']),
       dueDate: asDate(json['dueDate']) ?? DateTime.now(),
       isOverdue: json['isOverdue'] as bool? ?? false,

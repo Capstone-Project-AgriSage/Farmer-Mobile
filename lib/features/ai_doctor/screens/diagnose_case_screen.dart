@@ -11,6 +11,7 @@ import '../../../router/app_router.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
 import '../../orders/widgets/order_widgets.dart';
+import '../data/crops.dart';
 import '../data/diagnosis_models.dart';
 import '../data/diagnosis_repository.dart';
 import '../providers/diagnosis_providers.dart';
@@ -176,7 +177,7 @@ class _DiagnoseCaseScreenState extends ConsumerState<DiagnoseCaseScreen>
               _Header(c: d),
               const SizedBox(height: 12),
               if (d.result != null)
-                _ResultView(result: d.result!, caseId: d.id)
+                _ResultView(result: d.result!, caseId: d.id, cropType: d.cropType)
               else if (d.status == DiagnosisStatus.inconclusive)
                 _InconclusiveView(info: d.inconclusive)
               else if (d.status == DiagnosisStatus.cancelled)
@@ -466,23 +467,31 @@ class _InconclusiveView extends StatelessWidget {
 }
 
 class _ResultView extends StatelessWidget {
-  const _ResultView({required this.result, required this.caseId});
+  const _ResultView({required this.result, required this.caseId, required this.cropType});
 
   final DiagnosisResult result;
   final String caseId;
+  final String cropType;
 
   @override
   Widget build(BuildContext context) {
     final d = result.disease;
     final uncertain = result.isUncertain;
+    // AI chưa nhận ra ảnh (D20): không nêu tên bệnh, không hiện hướng dẫn của bệnh nào.
+    final unknown = result.notRecognized;
+    final alternative = result.alternativeDisplay;
+    final part = Crops.leafOf(cropType);
     final color = d.isHealthy && !uncertain ? AppColors.statusSuccess : AppColors.statusWarning;
     final bg = d.isHealthy && !uncertain ? AppColors.statusSuccessSurface : AppColors.statusWarningSurface;
     final heading = switch (result.certainty) {
+      DiagnosisCertainty.uncertain when unknown => 'AI chưa nhận ra ảnh này',
       DiagnosisCertainty.uncertain => 'AI chưa chắc chắn, có thể là',
       DiagnosisCertainty.confident => 'Kết quả từ AI',
       _ => 'Cửa hàng đã xác nhận',
     };
     final noContent = !_has(d.symptoms) && !_has(d.prevention) && result.treatments.isEmpty;
+    final showSymptoms = !unknown && _has(d.symptoms);
+    final showPrevention = !unknown && _has(d.prevention);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -516,10 +525,15 @@ class _ResultView extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 4),
-              Text(d.displayName,
+              Text(
+                  unknown
+                      ? 'Chưa xác định được bệnh'
+                      : alternative != null
+                          ? '${d.displayName} hoặc $alternative'
+                          : d.displayName,
                   key: const Key('case_disease'),
                   style: AppTextStyles.h2.copyWith(color: color)),
-              if (d.name.isNotEmpty && d.name != d.displayName)
+              if (!unknown && alternative == null && d.name.isNotEmpty && d.name != d.displayName)
                 Text(d.name, style: AppTextStyles.caption.copyWith(color: color)),
               if (d.isHealthy && !uncertain) ...[
                 const SizedBox(height: 6),
@@ -544,7 +558,12 @@ class _ResultView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'AI chưa chắc đây là bệnh gì nên chưa gợi ý thuốc. Bạn hãy chụp lại gần chỗ bị bệnh, đủ sáng, hoặc mang mẫu bệnh đến cửa hàng để được tư vấn.',
+                  unknown
+                      ? 'Ảnh có thể không phải $part hoặc chưa đủ rõ. Bạn hãy chụp gần một đoạn $part có vết bệnh, đủ sáng, hoặc mang mẫu bệnh đến cửa hàng để được tư vấn.'
+                      : alternative != null
+                          ? 'AI chưa phân biệt được ${d.displayName} hay $alternative nên chưa gợi ý thuốc. Bạn hãy chụp lại gần chỗ bị bệnh, đủ sáng, hoặc mang mẫu bệnh đến cửa hàng để được tư vấn.'
+                          : 'AI chưa chắc đây là bệnh gì nên chưa gợi ý thuốc. Bạn hãy chụp lại gần chỗ bị bệnh, đủ sáng, hoặc mang mẫu bệnh đến cửa hàng để được tư vấn.',
+                  key: const Key('case_uncertain_text'),
                   style: AppTextStyles.bodySmall,
                 ),
                 const SizedBox(height: 12),
@@ -567,15 +586,15 @@ class _ResultView extends StatelessWidget {
                 key: const Key('case_comment'), style: AppTextStyles.bodySmall),
           ),
         ],
-        if (_has(d.symptoms)) ...[
+        if (showSymptoms) ...[
           const SizedBox(height: 12),
           SectionCard(
             icon: Icons.search,
-            title: 'Triệu chứng',
+            title: alternative != null ? 'Triệu chứng ${d.displayName}' : 'Triệu chứng',
             child: Text(d.symptoms!, style: AppTextStyles.bodySmall),
           ),
         ],
-        if (_has(d.prevention)) ...[
+        if (showPrevention) ...[
           const SizedBox(height: 12),
           SectionCard(
             icon: Icons.shield_outlined,
@@ -600,7 +619,7 @@ class _ResultView extends StatelessWidget {
             ),
           ),
         ],
-        if (noContent && !d.isHealthy) ...[
+        if (noContent && !d.isHealthy && !unknown) ...[
           const SizedBox(height: 12),
           SectionCard(
             icon: Icons.info_outline,

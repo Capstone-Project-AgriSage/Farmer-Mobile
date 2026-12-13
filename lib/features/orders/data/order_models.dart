@@ -118,6 +118,7 @@ class OrderAddress {
 class OrderLine {
   const OrderLine({
     required this.id,
+    this.storeProductId,
     required this.productName,
     required this.packagingName,
     required this.quantity,
@@ -127,6 +128,7 @@ class OrderLine {
   });
 
   final String id;
+  final String? storeProductId;
   final String productName;
   final String packagingName;
 
@@ -138,6 +140,7 @@ class OrderLine {
 
   factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
         id: json['id'] as String,
+        storeProductId: json['storeProductId'] as String?,
         productName: json['productName'] as String? ?? '',
         packagingName: json['packagingName'] as String? ?? '',
         quantity: asInt(json['quantity']) ?? 0,
@@ -269,8 +272,12 @@ abstract class PaymentStatus {
 }
 
 abstract class PaymentMethod {
+  /// Giá trị hàng đổi lại dùng để trả cho đơn nhận khi đổi hàng (không phải tiền).
+  static const exchangeCredit = 'EXCHANGE_CREDIT';
+
   static String label(String m) => switch (m) {
         'PAYOS' => 'payOS (VietQR)',
+        exchangeCredit => 'Giá trị hàng đổi lại',
         'CASH' => 'Tiền mặt',
         'BANK_TRANSFER' => 'Chuyển khoản',
         _ => m,
@@ -343,6 +350,34 @@ class OrderPayments {
         ],
         refundCount: (json['refunds'] as List? ?? const []).length,
       );
+}
+
+/// Một khoản nợ nông dân tự chọn để trả, với số tiền nguyên đồng trả cho khoản đó.
+class DebtChoice {
+  const DebtChoice({required this.debtEntryId, required this.amount});
+
+  final String debtEntryId;
+  final int amount;
+
+  Map<String, dynamic> toJson() => {'debtEntryId': debtEntryId, 'amount': amount};
+
+  static DebtChoice? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = json['debtEntryId'];
+    final amount = json['amount'];
+    if (id is! String || id.isEmpty || amount is! num || amount <= 0) return null;
+    return DebtChoice(debtEntryId: id, amount: amount.toInt());
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DebtChoice && other.debtEntryId == debtEntryId && other.amount == amount;
+
+  @override
+  int get hashCode => Object.hash(debtEntryId, amount);
+
+  @override
+  String toString() => 'DebtChoice($debtEntryId, $amount)';
 }
 
 /// Link thanh toán payOS vừa tạo.
@@ -548,6 +583,7 @@ class CreditSummary {
     required this.creditLimit,
     required this.availableCredit,
     required this.outstanding,
+    this.reserved = 0,
     this.paymentTermDays,
   });
 
@@ -555,6 +591,10 @@ class CreditSummary {
   final double creditLimit;
   final double availableCredit;
   final double outstanding;
+
+  /// Hạn mức đang giữ cho đơn mua chịu đã xác nhận nhưng chưa giao
+  /// (hạn mức − đang nợ − đang giữ = còn khả dụng).
+  final double reserved;
   final int? paymentTermDays;
 
   bool get isActive => status == 'ACTIVE';
@@ -564,6 +604,47 @@ class CreditSummary {
         creditLimit: asDoubleOr0(json['creditLimit']),
         availableCredit: asDoubleOr0(json['availableCredit']),
         outstanding: asDoubleOr0(json['outstandingReceivable']),
+        reserved: asDoubleOr0(json['reservedCredit']),
         paymentTermDays: asInt(json['paymentTermDays']),
+      );
+}
+
+/// Vụ và hạn trả dự kiến mà một đơn mua chịu đặt hôm nay sẽ nhận
+/// (`GET /api/me/crop-seasons/current`). Chỉ là dự kiến: hạn thật tính khi cửa hàng giao hàng.
+class CurrentCropSeason {
+  const CurrentCropSeason({
+    required this.dueRule,
+    this.cropSeasonId,
+    this.code,
+    this.name,
+    this.expectedDueDate,
+    this.termDays,
+  });
+
+  final String? cropSeasonId;
+  final String? code;
+  final String? name;
+  final DateTime? expectedDueDate;
+
+  /// Cách tính hạn: SEASON, CAPPED, TERM_DAYS, MANUAL hoặc NONE (chưa có tín dụng).
+  final String dueRule;
+  final int? termDays;
+
+  /// Hạn được tính thế nào (như bản web); null khi không có gì để nói.
+  String? get ruleLabel => switch (dueRule) {
+        'SEASON' => 'theo hạn trả của vụ',
+        'CAPPED' => 'theo hạn trả của vụ, trong giới hạn kỳ hạn của cửa hàng',
+        'TERM_DAYS' => 'theo số ngày kỳ hạn của hạng tín dụng',
+        'MANUAL' => 'do cửa hàng chọn',
+        _ => null,
+      };
+
+  factory CurrentCropSeason.fromJson(Map<String, dynamic> json) => CurrentCropSeason(
+        cropSeasonId: json['cropSeasonId'] as String?,
+        code: json['code'] as String?,
+        name: json['name'] as String?,
+        expectedDueDate: asDate(json['expectedDueDate']),
+        dueRule: json['dueRule'] as String? ?? 'NONE',
+        termDays: asInt(json['termDays']),
       );
 }

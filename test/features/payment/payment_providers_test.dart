@@ -268,8 +268,27 @@ void main() {
       final pending = await container.read(paymentLauncherProvider).startDebtRepayment(500000);
 
       expect(repo.lastDebtAmount, 500000);
+      expect(repo.lastDebtChoices, isNull);
       expect(pending.orderId, isNull);
       expect(pending.isDebtRepayment, isTrue);
+      expect(pending.choices, isEmpty);
+    });
+
+    test('trả theo khoản tự chọn: gửi các khoản và nhớ chúng cho lần Thanh toán lại', () async {
+      boot();
+      const choices = [
+        DebtChoice(debtEntryId: 'e1', amount: 300000),
+        DebtChoice(debtEntryId: 'e2', amount: 200000),
+      ];
+
+      final pending = await container
+          .read(paymentLauncherProvider)
+          .startDebtRepayment(500000, choices: choices);
+
+      expect(repo.lastDebtChoices, choices);
+      expect(pending.choices, choices);
+      expect(PendingPaymentStore(store).read()?.choices, choices,
+          reason: 'còn nhớ sau khi app bị tắt lúc đang ở app ngân hàng');
     });
 
     test('payOS không tới được: không lưu gì', () async {
@@ -319,8 +338,34 @@ void main() {
       expect(back.orderId, 'o1');
       expect(back.amount, 1560000);
       expect(back.expiresAt, DateTime.utc(2099));
+      expect(back.choices, isEmpty);
       await s.clear();
       expect(s.read(), isNull);
+    });
+
+    test('khoản tự chọn: ghi rồi đọc lại; mục hỏng trong danh sách bị bỏ qua', () async {
+      final mem = MemoryKeyValueStore();
+      final s = PendingPaymentStore(mem);
+      const choices = [DebtChoice(debtEntryId: 'e1', amount: 1600000)];
+      await s.write(const PendingPayment(
+        paymentId: 'p1',
+        paymentNumber: 'PM-1',
+        context: PaymentContext.debtRepayment,
+        amount: 1600000,
+        checkoutUrl: 'https://pay.payos.vn/web/p1',
+        userId: 'u1',
+        choices: choices,
+      ));
+      expect(s.read()?.choices, choices);
+
+      mem.data[PendingPaymentStore.key] =
+          '{"paymentId":"p2","userId":"u1","choices":[{"debtEntryId":"e1","amount":5},'
+          '{"debtEntryId":"","amount":3},{"amount":2},"x",{"debtEntryId":"e9","amount":0}]}';
+      expect(s.read()?.choices, const [DebtChoice(debtEntryId: 'e1', amount: 5)]);
+
+      // Bản lưu từ phiên bản cũ chưa có trường này.
+      mem.data[PendingPaymentStore.key] = '{"paymentId":"p3","userId":"u1"}';
+      expect(s.read()?.choices, isEmpty);
     });
 
     test('PayOsLink → PendingPayment giữ đúng link và hạn', () {

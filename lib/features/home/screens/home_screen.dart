@@ -842,7 +842,7 @@ class _DiagnosisBody extends ConsumerWidget {
                     ),
                     if (hasDisease) ...[
                       const SizedBox(height: 4),
-                      Text(s.isUncertain ? 'Có thể là ${s.diseaseDisplay!}' : s.diseaseDisplay!,
+                      Text(s.uncertainDisplay ?? s.diseaseDisplay!,
                           key: const Key('home_diag_disease'),
                           style: AppTextStyles.h4.copyWith(fontSize: 16)),
                     ],

@@ -157,6 +157,7 @@ class FakeOrderRepository extends OrderRepository {
 
   @override
   Future<OrderDetail> checkout({
+    List<String>? cartItemIds,
     required String settlementType,
     required String fulfillmentType,
     String? addressId,
@@ -290,10 +291,14 @@ class FakePaymentRepository extends PaymentRepository {
 
   int? lastDebtAmount;
 
+  /// Các khoản tự chọn của lần tạo link trả nợ gần nhất; null = trừ khoản cũ nhất trước.
+  List<DebtChoice>? lastDebtChoices;
+
   @override
-  Future<PayOsLink> createForDebt(double amount) async {
+  Future<PayOsLink> createForDebt(double amount, {List<DebtChoice>? choices}) async {
     calls.add('createDebt:${amount.round()}');
     lastDebtAmount = amount.round();
+    lastDebtChoices = choices;
     if (createError != null) throw createError!;
     final id = 'pay${++_seq}';
     lastPaymentId = id;
@@ -345,19 +350,33 @@ class FakeCreditRepository extends CreditRepository {
   CreditSummary? credit;
   Object? error;
 
+  /// Vụ hiện tại; mặc định không có vụ nào đang nhận đơn (giữ câu "trả trong N ngày").
+  CurrentCropSeason season = const CurrentCropSeason(dueRule: 'NONE');
+  Object? seasonError;
+  int seasonCalls = 0;
+
   @override
   Future<CreditSummary?> mine() async {
     if (error != null) throw error!;
     return credit;
   }
+
+  @override
+  Future<CurrentCropSeason> currentSeason() async {
+    seasonCalls++;
+    if (seasonError != null) throw seasonError!;
+    return season;
+  }
 }
 
-CreditSummary creditOf({double available = 5000000, String status = 'ACTIVE', int? term = 30}) =>
+CreditSummary creditOf(
+        {double available = 5000000, String status = 'ACTIVE', int? term = 30, double reserved = 0}) =>
     CreditSummary(
       status: status,
       creditLimit: 10000000,
       availableCredit: available,
-      outstanding: 10000000 - available,
+      outstanding: 10000000 - available - reserved,
+      reserved: reserved,
       paymentTermDays: term,
     );
 

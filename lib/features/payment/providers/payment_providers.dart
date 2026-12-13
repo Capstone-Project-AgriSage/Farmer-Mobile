@@ -63,13 +63,19 @@ class PaymentLauncher {
     return _remember(link, context: PaymentContext.orderPayment, orderId: orderId);
   }
 
-  Future<PendingPayment> startDebtRepayment(int amount) async {
-    final link = await _ref.read(paymentRepositoryProvider).createForDebt(amount.toDouble());
-    return _remember(link, context: PaymentContext.debtRepayment);
+  /// [choices] rỗng: trừ khoản đến hạn sớm nhất trước. Có [choices]: [amount] phải bằng tổng của chúng.
+  Future<PendingPayment> startDebtRepayment(int amount,
+      {List<DebtChoice> choices = const []}) async {
+    final link = await _ref
+        .read(paymentRepositoryProvider)
+        .createForDebt(amount.toDouble(), choices: choices.isEmpty ? null : choices);
+    return _remember(link, context: PaymentContext.debtRepayment, choices: choices);
   }
 
   Future<PendingPayment> _remember(PayOsLink link,
-      {required String context, String? orderId}) async {
+      {required String context,
+      String? orderId,
+      List<DebtChoice> choices = const []}) async {
     final userId = _ref.read(sessionUserIdProvider);
     if (userId == null) {
       throw const ApiException(
@@ -77,7 +83,8 @@ class PaymentLauncher {
           message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
     }
     final pending =
-        PendingPayment.fromLink(link, context: context, userId: userId, orderId: orderId);
+        PendingPayment.fromLink(link,
+            context: context, userId: userId, orderId: orderId, choices: choices);
     await _ref.read(pendingPaymentProvider.notifier).save(pending);
     return pending;
   }
@@ -284,6 +291,8 @@ class PaymentResultController
       ..invalidate(homeOrderStatsProvider)
       ..invalidate(debtAccountProvider)
       ..invalidate(upcomingDebtsProvider)
+      ..invalidate(openDebtEntriesProvider)
+      ..invalidate(debtEntryProvider)
       ..invalidate(myDebtEntriesProvider)
       ..invalidate(debtRepaymentsProvider);
     final orderId = arg.payment.orderId;

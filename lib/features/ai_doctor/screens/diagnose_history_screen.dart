@@ -256,7 +256,9 @@ class _HistoryCard extends StatelessWidget {
                   Text(
                     hasDisease
                         ? uncertain
-                            ? 'Có thể là ${item.diseaseDisplay!} (AI chưa chắc)'
+                            ? item.notRecognized
+                                ? '${item.uncertainDisplay!}, nên chụp lại'
+                                : '${item.uncertainDisplay!} (AI chưa chắc)'
                             : item.diseaseDisplay!
                         : item.caseNumber,
                     maxLines: 1,

@@ -204,6 +204,12 @@ class DebtEntryCard extends StatelessWidget {
                   Text('Đã trả ${formatVnd(entry.totalPaid)}',
                       style: AppTextStyles.caption.copyWith(color: AppColors.statusSuccess)),
                 ],
+                if (!entry.isClosed && entry.reduced > 0) ...[
+                  const SizedBox(height: 4),
+                  Text('Đã giảm ${formatVnd(entry.reduced)} (trả hàng, giảm nợ, xóa nợ)',
+                      key: const Key('debt_entry_reduced'),
+                      style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                ],
               ],
             ),
           ),

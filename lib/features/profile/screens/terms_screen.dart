@@ -36,7 +36,7 @@ class TermsScreen extends StatelessWidget {
             ),
             _buildSection(
               '4. Đổi trả',
-              'Theo chính sách của cửa hàng: đổi hoặc trả hàng trong 30 ngày kể từ ngày nhận hàng (tính đến hết ngày thứ 30), và chỉ nhận nguyên quy cách bán (nguyên bao, chai…), không nhận phần lẻ. Tiền hàng trả được trừ trước vào khoản nợ chưa trả của đơn đó; phần còn lại cửa hàng hoàn cho bạn.',
+              'Theo chính sách của cửa hàng: đổi hoặc trả hàng trong 7 ngày kể từ ngày nhận hàng (tính đến hết ngày thứ 7), và chỉ nhận nguyên quy cách bán (nguyên bao, chai…), không nhận phần lẻ. Tiền hàng trả được trừ trước vào khoản nợ chưa trả của đơn đó; phần còn lại cửa hàng hoàn cho bạn.',
             ),
             _buildSection(
               '5. Tính năng khám cây',

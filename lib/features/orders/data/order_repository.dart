@@ -59,6 +59,7 @@ class OrderRepository {
 
   /// Đặt hàng từ giỏ hiện tại. [addressId] bắt buộc khi giao hàng.
   Future<OrderDetail> checkout({
+    List<String>? cartItemIds,
     required String settlementType,
     required String fulfillmentType,
     String? addressId,
@@ -71,6 +72,7 @@ class OrderRepository {
             '/api/me/orders',
             data: {
               'source': AppConfig.orderSource,
+              if (cartItemIds != null) 'cartItemIds': cartItemIds,
               'settlementType': settlementType,
               'fulfillmentType': fulfillmentType,
               if (fulfillmentType == FulfillmentType.delivery)
@@ -174,13 +176,20 @@ class PaymentRepository {
         },
       );
 
-  /// Tạo link payOS trả nợ. Tiền được trừ vào khoản đến hạn sớm nhất trước;
-  /// payOS chỉ nhận số tiền nguyên đồng.
-  Future<PayOsLink> createForDebt(double amount) => apiCall(
+  /// Tạo link payOS trả nợ; payOS chỉ nhận số tiền nguyên đồng.
+  ///
+  /// Không có [choices]: tiền được trừ vào khoản đến hạn sớm nhất trước. Có [choices]:
+  /// tiền chỉ trừ vào đúng các khoản đó, và tổng của chúng phải bằng [amount].
+  Future<PayOsLink> createForDebt(double amount, {List<DebtChoice>? choices}) => apiCall(
         () async {
           final res = await _dio.post<Map<String, dynamic>>(
             '/api/me/payments/payos',
-            data: {'paymentContext': 'DEBT_REPAYMENT', 'amount': amount.round()},
+            data: {
+              'paymentContext': 'DEBT_REPAYMENT',
+              'amount': amount.round(),
+              if (choices != null && choices.isNotEmpty)
+                'allocations': [for (final c in choices) c.toJson()],
+            },
           );
           return PayOsLink.fromJson(res.data!);
         },
@@ -196,6 +205,10 @@ class PaymentRepository {
           }
           if (e.statusCode == 422 && d.contains('whole VND')) {
             return e.withMessage('Chỉ thanh toán online được số tiền nguyên đồng.');
+          }
+          if (e.statusCode == 422 && (d.contains('chosen debt') || d.contains('chosen debts'))) {
+            return e.withMessage(
+                'Khoản nợ bạn chọn đã thay đổi (có thể vừa được trả). Vui lòng tải lại và chọn lại.');
           }
           return e;
         },
@@ -261,6 +274,13 @@ class CreditRepository {
       throw ApiException.from(e);
     }
   }
+
+  /// Hạn trả dự kiến cho một đơn mua chịu đặt hôm nay (`GET /api/me/crop-seasons/current`).
+  Future<CurrentCropSeason> currentSeason() => apiCall(() async {
+        final res =
+            await _dio.get<Map<String, dynamic>>('/api/me/crop-seasons/current');
+        return CurrentCropSeason.fromJson(res.data!);
+      });
 }
 
 final orderRepositoryProvider =

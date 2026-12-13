@@ -27,6 +27,7 @@ DebtEntrySummary entryOf(
   DateTime? due,
   bool overdue = false,
   int overdueDays = 0,
+  double? reduced,
 }) =>
     DebtEntrySummary(
       id: id,
@@ -34,7 +35,8 @@ DebtEntrySummary entryOf(
       orderNumber: 'DH-$id',
       originalAmount: original,
       totalPaid: paid,
-      outstandingAmount: outstanding ?? original - paid,
+      reducedAmount: reduced,
+      outstandingAmount: outstanding ?? original - paid - (reduced ?? 0),
       dueDate: due ?? DateTime(2026, 10, 30),
       isOverdue: overdue,
       overdueDays: overdueDays,
@@ -268,4 +270,50 @@ class FakeDebtRepository extends DebtRepository {
       totalPages: (repayments0.length + per - 1) ~/ per,
     );
   }
+
+  /// Lời xin gia hạn theo khoản nợ (mới nhất cuối danh sách).
+  final Map<String, List<DebtExtensionRequest>> extensions = {};
+  final List<({String id, String reason, String note})> extensionCalls = [];
+  Object? extensionError;
+  Object? extensionListError;
+
+  @override
+  Future<DebtExtensionRequest> requestExtension(
+      String id, String reasonCode, String note) async {
+    calls.add('extension:$id');
+    extensionCalls.add((id: id, reason: reasonCode, note: note.trim()));
+    if (extensionError != null) throw extensionError!;
+    final r = extensionOf(id, reason: reasonCode, note: note.trim());
+    (extensions[id] ??= []).add(r);
+    return r;
+  }
+
+  @override
+  Future<List<DebtExtensionRequest>> extensionRequests({String? debtEntryId}) async {
+    calls.add('extensions:${debtEntryId ?? '*'}');
+    if (extensionListError != null) throw extensionListError!;
+    final all = debtEntryId == null
+        ? [for (final l in extensions.values) ...l]
+        : [...?extensions[debtEntryId]];
+    return all.reversed.toList();
+  }
 }
+
+DebtExtensionRequest extensionOf(
+  String entryId, {
+  String status = DebtExtensionRequest.pending,
+  String reason = 'MAT_MUA',
+  String note = 'Lúa bị ngập',
+  DateTime? requestedAt,
+  String? decisionNote,
+}) =>
+    DebtExtensionRequest(
+      id: 'ext-$entryId-$status',
+      debtEntryId: entryId,
+      reasonCode: reason,
+      note: note,
+      status: status,
+      requestedAt: requestedAt ?? DateTime.utc(2026, 12, 1, 3),
+      decidedAt: status == DebtExtensionRequest.pending ? null : DateTime.utc(2026, 12, 2, 3),
+      decisionNote: decisionNote,
+    );
