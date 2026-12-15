@@ -35,7 +35,7 @@ class AdvisoryResultScreen extends ConsumerStatefulWidget {
 
 class _AdvisoryResultScreenState extends ConsumerState<AdvisoryResultScreen> {
   final _areaCtrl = TextEditingController();
-  AreaUnit _unit = AreaUnit.cong;
+  AreaUnit _unit = AreaUnit.m2;
   String? _stage;
 
   /// Cây của vấn đề, biết khi có kết quả đầu tiên. Chỉ lúa có giai đoạn sinh trưởng (ADVISORY.md 1.1); chưa biết thì
@@ -466,7 +466,7 @@ class _FieldCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          Text('1 công = 1.000 m², 1 sào = 360 m².', style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
+          Text('1 ha = 10.000 m².', style: AppTextStyles.caption.copyWith(color: AppColors.textMuted)),
           if (showStage) ...[
           const SizedBox(height: 14),
           Text('Lúa đang ở giai đoạn', style: AppTextStyles.caption.copyWith(fontWeight: FontWeight.w700)),

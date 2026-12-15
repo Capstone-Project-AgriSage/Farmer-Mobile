@@ -43,12 +43,11 @@ abstract class GrowthStage {
       };
 }
 
-/// Đơn vị diện tích nông dân hay dùng. Máy chỉ gửi mét vuông (`areaSqm`), 1 công = 1.000 m².
+/// Đơn vị diện tích: chỉ mét vuông và héc-ta (công, sào khác nhau theo vùng nên đã bỏ).
+/// Máy chỉ gửi mét vuông (`areaSqm`), 1 ha = 10.000 m².
 enum AreaUnit {
-  cong('công', 1000),
-  sao('sào', 360),
-  ha('ha', 10000),
-  m2('m²', 1);
+  m2('m²', 1),
+  ha('ha', 10000);
 
   const AreaUnit(this.label, this.sqm);
 
@@ -56,7 +55,7 @@ enum AreaUnit {
   final double sqm;
 
   static AreaUnit fromName(String? name) =>
-      AreaUnit.values.firstWhere((u) => u.name == name, orElse: () => AreaUnit.cong);
+      AreaUnit.values.firstWhere((u) => u.name == name, orElse: () => AreaUnit.m2);
 }
 
 /// Tình trạng hàng (`stockStatus`): chỉ có trạng thái, không bao giờ có số lượng tồn.

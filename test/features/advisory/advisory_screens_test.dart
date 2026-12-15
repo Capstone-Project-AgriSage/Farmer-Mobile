@@ -170,10 +170,12 @@ void main() {
       expect(find.byKey(const Key('advisory_disclaimer')), findsOneWidget);
     });
 
-    testWidgets('nhập 3 công: gửi 3.000 m², hiện số lượng và tiền, và nhớ diện tích cho lần sau', (tester) async {
+    testWidgets('nhập 3000 m² (đơn vị mặc định): gửi 3.000 m², hiện số lượng và tiền, và nhớ diện tích cho lần sau', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT',
           setup: (h) => h.advisory.answer = answerWithPlan());
-      await enter(tester, 'advisory_area', '3');
+      expect(find.byKey(const Key('advisory_unit_cong')), findsNothing);
+      expect(find.byKey(const Key('advisory_unit_sao')), findsNothing);
+      await enter(tester, 'advisory_area', '3000');
       await tester.tap(find.byKey(const Key('advisory_apply')));
       await tester.pumpAndSettle();
       expect(h.advisory.recommendCalls.last.areaSqm, 3000);
@@ -182,19 +184,12 @@ void main() {
           findsOneWidget);
       expect(find.textContaining('Ước tính 255.000 đ'), findsOneWidget);
       expect(find.text('Thêm vào giỏ · 255.000 đ'), findsOneWidget);
-      expect(h.areaStore.data[AdvisoryAreaController.key], '3.0|cong');
+      expect(h.areaStore.data[AdvisoryAreaController.key], '3000.0|m2');
     });
 
-    testWidgets('đổi đơn vị sang sào: 2 sào là 720 m²; dấu phẩy là số thập phân', (tester) async {
+    testWidgets('đổi đơn vị sang ha: 0,5 ha là 5.000 m²; dấu phẩy là số thập phân', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT',
           setup: (h) => h.advisory.answer = answerWithPlan());
-      await tester.tap(find.byKey(const Key('advisory_unit_sao')));
-      await tester.pump();
-      await enter(tester, 'advisory_area', '2');
-      await tester.tap(find.byKey(const Key('advisory_apply')));
-      await tester.pumpAndSettle();
-      expect(h.advisory.recommendCalls.last.areaSqm, 720);
-
       await tester.tap(find.byKey(const Key('advisory_unit_ha')));
       await tester.pump();
       await enter(tester, 'advisory_area', '0,5');
@@ -218,19 +213,28 @@ void main() {
 
     testWidgets('diện tích đã nhập lần trước nằm sẵn trong ô và được dùng ngay, chỉ gọi một lần', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-        h.areaStore.data[AdvisoryAreaController.key] = '2.5|cong';
+        h.areaStore.data[AdvisoryAreaController.key] = '0.25|ha';
         h.advisory.answer = answerWithPlan();
       });
       expect(h.advisory.recommendCalls.length, 1);
       expect(h.advisory.recommendCalls.single.areaSqm, 2500);
-      expect(tester.widget<TextField>(find.byKey(const Key('advisory_area'))).controller!.text, '2,5');
+      expect(tester.widget<TextField>(find.byKey(const Key('advisory_area'))).controller!.text, '0,25');
       expect(find.byKey(const Key('advisory_plan_sp1')), findsOneWidget);
+    });
+
+    testWidgets('máy còn lưu diện tích theo công/sào (bản cũ): đổi sang m², không hiểu nhầm', (tester) async {
+      final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
+        h.areaStore.data[AdvisoryAreaController.key] = '2.5|cong';
+        h.advisory.answer = answerWithPlan();
+      });
+      expect(h.advisory.recommendCalls.single.areaSqm, 2500);
+      expect(tester.widget<TextField>(find.byKey(const Key('advisory_area'))).controller!.text, '2500');
     });
 
     testWidgets('diện tích không hợp lệ: báo lỗi và không gọi server', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT',
           setup: (h) => h.advisory.answer = answerWithPlan());
-      for (final bad in ['0', '1,2,3', '5000']) {
+      for (final bad in ['0', '1,2,3', '2000000']) {
         await enter(tester, 'advisory_area', bad);
         await tester.tap(find.byKey(const Key('advisory_apply')));
         await tester.pumpAndSettle();
@@ -259,7 +263,7 @@ void main() {
 
     testWidgets('thêm vào giỏ gửi từng dòng quy cách do server tính và có nút Xem giỏ', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-        h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+        h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
         h.advisory.answer = answerWithPlan();
       });
       await tester.ensureVisible(find.byKey(const Key('advisory_add_sp1')));
@@ -272,7 +276,7 @@ void main() {
 
     testWidgets('thêm vào giỏ thất bại thì báo lỗi, không báo đã thêm', (tester) async {
       await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-        h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+        h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
         h.advisory.answer = answerWithPlan();
         h.cart.writeError = _net;
       });
@@ -285,7 +289,7 @@ void main() {
 
     testWidgets('phác đồ nhiều quy cách: một dòng bị từ chối thì giỏ trở lại như cũ và nói chưa thêm', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-        h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+        h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
         h.advisory.answer = (q) => recommendationJson(
               areaSqm: q.areaSqm,
               growthStage: q.growthStage,
@@ -337,7 +341,7 @@ void main() {
 
       testWidgets('có diện tích: một lần bấm thêm thuốc xếp đầu và phân bón, không thêm thuốc thay thế', (tester) async {
         final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-          h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+          h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
           h.advisory.answer = answerWithBundle();
         });
         expect(find.textContaining('Thêm bộ đề xuất vào giỏ'), findsOneWidget);
@@ -351,7 +355,7 @@ void main() {
 
       testWidgets('thuốc xếp đầu hết hàng: bộ lấy thuốc kế tiếp còn hàng', (tester) async {
         final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-          h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+          h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
           h.advisory.answer = answerWithBundle(firstStock: 'OUT_OF_STOCK');
         });
         await tester.ensureVisible(find.byKey(const Key('advisory_add_bundle')));
@@ -362,7 +366,7 @@ void main() {
 
       testWidgets('một dòng bị từ chối: mọi sản phẩm đã thêm của bộ được bỏ ra, giỏ như cũ', (tester) async {
         final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-          h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+          h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
           h.advisory.answer = answerWithBundle();
           h.cart.addErrors['pk7'] = const ApiException(
               kind: ApiErrorKind.validation, statusCode: 422, message: 'Sản phẩm hoặc quy cách này hiện không thể đặt mua.');
@@ -379,7 +383,7 @@ void main() {
 
     testWidgets('hết hàng: nút bị khoá, không thể thêm vào giỏ', (tester) async {
       final h = await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-        h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+        h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
         h.advisory.answer = answerWithPlan(stock: 'OUT_OF_STOCK');
       });
       expect(find.text('Hết hàng'), findsWidgets);
@@ -391,7 +395,7 @@ void main() {
 
     testWidgets('không đủ hàng: báo rõ nhưng vẫn cho thêm', (tester) async {
       await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-        h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+        h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
         h.advisory.answer = answerWithPlan(stock: 'NOT_ENOUGH');
       });
       expect(find.text('Không đủ số lượng'), findsOneWidget);
@@ -401,7 +405,7 @@ void main() {
 
     testWidgets('sản phẩm chưa có liều theo ha: không có nút thêm, chỉ mở sản phẩm', (tester) async {
       await open(tester, '/advisory/problem/d-SHEATH_BLIGHT', setup: (h) {
-        h.areaStore.data[AdvisoryAreaController.key] = '3.0|cong';
+        h.areaStore.data[AdvisoryAreaController.key] = '3000.0|m2';
         h.advisory.answer = (q) => recommendationJson(
               areaSqm: q.areaSqm,
               protection: [advisoryProductJson('sp9', 'Camilo 150SC', withPlan: false, preHarvestDays: null)],
@@ -503,12 +507,11 @@ void main() {
 
   group('Mô hình', () {
     test('đổi đơn vị diện tích sang mét vuông', () {
-      expect(const AreaInput(3, AreaUnit.cong).sqm, 3000);
-      expect(const AreaInput(2, AreaUnit.sao).sqm, 720);
+      expect(AreaUnit.values, [AreaUnit.m2, AreaUnit.ha]);
       expect(const AreaInput(0.5, AreaUnit.ha).sqm, 5000);
       expect(const AreaInput(300, AreaUnit.m2).sqm, 300);
-      expect(const AreaInput(2.5, AreaUnit.cong).valueText, '2,5');
-      expect(const AreaInput(3, AreaUnit.cong).valueText, '3');
+      expect(const AreaInput(2.5, AreaUnit.ha).valueText, '2,5');
+      expect(const AreaInput(3000, AreaUnit.m2).valueText, '3000');
     });
 
     test('điều kiện tư vấn so sánh theo giá trị (khoá của provider)', () {
