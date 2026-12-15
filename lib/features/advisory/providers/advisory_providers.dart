@@ -48,7 +48,7 @@ class AreaInput {
 
   double get sqm => value * unit.sqm;
 
-  /// Một ô số, không đuôi `.0` thừa: 3 công, 0,5 ha.
+  /// Một ô số, không đuôi `.0` thừa: 3000 m², 0,5 ha.
   String get valueText =>
       value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString().replaceAll('.', ',');
 }
@@ -59,6 +59,9 @@ final advisoryAreaStoreProvider = Provider<KeyValueStore>(
 class AdvisoryAreaController extends Notifier<AreaInput?> {
   static const key = 'agrisage.advisory_area';
 
+  /// Đơn vị đã bỏ mà máy có thể còn lưu: 1 công = 1.000 m², 1 sào = 360 m².
+  static const _legacyUnitSqm = {'cong': 1000.0, 'sao': 360.0};
+
   KeyValueStore get _store => ref.read(advisoryAreaStoreProvider);
 
   @override
@@ -68,6 +71,9 @@ class AdvisoryAreaController extends Notifier<AreaInput?> {
     final parts = raw.split('|');
     final value = parts.length == 2 ? double.tryParse(parts[0]) : null;
     if (value == null || value <= 0) return null;
+    // Bản cũ còn lưu công/sào: đổi sang m² để không hiểu nhầm 3 công thành 3 m².
+    final legacySqm = _legacyUnitSqm[parts[1]];
+    if (legacySqm != null) return AreaInput(value * legacySqm, AreaUnit.m2);
     return AreaInput(value, AreaUnit.fromName(parts[1]));
   }
 
