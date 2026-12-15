@@ -147,6 +147,7 @@ class AppHarness {
 
   /// Dùng HomeScreen thật thay cho màn giả "HOME" (các test cũ dựa vào chữ HOME).
   bool realHome = false;
+  DateTime? homeTime;
 
   /// Nhịp tự làm mới ca chẩn đoán đang chờ trong test (thật: 30 giây).
   Duration diagnosisPollInterval = const Duration(seconds: 30);
@@ -219,7 +220,7 @@ class AppHarness {
         GoRoute(
           path: AppRoutes.home,
           builder: (_, __) => realHome
-              ? const HomeScreen()
+              ? HomeScreen(now: homeTime)
               : const Scaffold(body: Center(child: Text('HOME'))),
         ),
         GoRoute(

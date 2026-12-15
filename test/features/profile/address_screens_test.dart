@@ -330,10 +330,17 @@ void main() {
       expect(sent['addressType'], 'FARM');
       expect(sent['province'], 'Cần Thơ');
       expect(find.text('Đã lưu địa chỉ.'), findsOneWidget);
+      expect(field('address_add').hitTestable(), findsOneWidget);
       // Quay lại danh sách và thấy địa chỉ mới (mặc định vì là địa chỉ đầu tiên).
       expect(find.text('Quản lý địa chỉ'), findsOneWidget);
       expect(find.text('Nguyễn Văn A'), findsOneWidget);
       expect(find.text('Mặc định'), findsOneWidget);
+
+      // Mở sửa ngay khi thông báo lưu vẫn hiện trên danh sách.
+      await tester.tap(field('address_edit_${h.profile.addresses.single.id}'));
+      await tester.pumpAndSettle();
+      expect(field('addr_name'), findsOneWidget);
+      expect(find.text('Đã lưu địa chỉ.'), findsNothing);
     });
 
     testWidgets('chọn loại địa chỉ và bật mặc định được gửi đúng', (tester) async {

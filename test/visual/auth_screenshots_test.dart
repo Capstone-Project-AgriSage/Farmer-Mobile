@@ -7,7 +7,6 @@
 //
 // Ảnh ra ở test/visual/shots/. Test cũng thất bại nếu có lỗi tràn layout (overflow)
 // với font thật ở cả khung 390px và 320px.
-import 'dart:async';
 import 'dart:io';
 
 import 'package:farmer_mobile/core/auth/session_provider.dart';
@@ -44,8 +43,12 @@ Future<void> shoot(WidgetTester tester, String name) async {
 class _FakePathProvider extends PathProviderPlatform
     with MockPlatformInterfaceMixin {
   @override
-  Future<String?> getApplicationSupportPath() async =>
-      Directory.systemTemp.createTempSync('gf').path;
+  Future<String?> getApplicationSupportPath() async {
+    // The font cache includes a content hash in every file name.
+    final cache = Directory('${Directory.systemTemp.path}/agrisage_visual_fonts');
+    await cache.create(recursive: true);
+    return cache.path;
+  }
 }
 
 /// Nạp font icon Material từ SDK (flutter test không tự nạp).
@@ -71,26 +74,18 @@ Future<void> useRealFonts(WidgetTester tester) async {
   await _loadMaterialIcons();
   GoogleFonts.config.allowRuntimeFetching = true;
   await tester.runAsync(() async {
-    final done = Completer<void>();
-    // google_fonts cố lưu cache font qua path_provider (không có trong test);
-    // lỗi đó vô hại nên bỏ qua, font vẫn nằm trong bộ nhớ.
-    runZonedGuarded(() async {
-      for (final w in [
-        FontWeight.w400,
-        FontWeight.w500,
-        FontWeight.w600,
-        FontWeight.w700,
-        FontWeight.w800,
-      ]) {
-        GoogleFonts.inter(fontWeight: w);
-        GoogleFonts.beVietnamPro(fontWeight: w);
-      }
-      await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 90));
-      done.complete();
-    }, (e, s) {
-      if (!done.isCompleted) done.complete();
-    });
-    await done.future;
+    // Never compare screenshots rendered with partially loaded fallback fonts.
+    for (final w in [
+      FontWeight.w400,
+      FontWeight.w500,
+      FontWeight.w600,
+      FontWeight.w700,
+      FontWeight.w800,
+    ]) {
+      GoogleFonts.inter(fontWeight: w);
+      GoogleFonts.beVietnamPro(fontWeight: w);
+    }
+    await GoogleFonts.pendingFonts().timeout(const Duration(seconds: 90));
   });
   _fontsReady = true;
 }
@@ -187,7 +182,7 @@ void main() {
         await open(tester, '/reset-password');
         await shoot(tester, '${tag}_reset_1_form');
         await tester
-            .tap(find.widgetWithText(ElevatedButton, 'Đặt lại mật khẩu'));
+            .tap(find.widgetWithText(ElevatedButton, 'Xác nhận mã'));
         await tester.pump();
         await shoot(tester, '${tag}_reset_2_validation');
       });

@@ -363,7 +363,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               ),
               GoRoute(
                 path: 'addresses',
-                builder: (_, __) => const AddressListScreen(),
+                builder: (_, __) => const ScaffoldMessenger(child: AddressListScreen()),
               ),
             ],
           ),

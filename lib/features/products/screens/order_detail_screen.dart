@@ -49,6 +49,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   Future<void> _cancel(OrderDetail order, OrderPayments? payments) async {
     // Hộp thoại tự quản controller (dispose sau khi hiệu ứng đóng kết thúc).
     final reason = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (_) => _CancelDialog(
           orderNumber: order.orderNumber, paidAmount: payments?.paidAmount ?? 0),
@@ -1024,6 +1025,7 @@ class _CancelDialogState extends State<_CancelDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('Huỷ đơn hàng'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

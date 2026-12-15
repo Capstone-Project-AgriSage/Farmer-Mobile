@@ -1,18 +1,21 @@
 // Kiểm thử đầu-cuối TRÊN THIẾT BỊ/EMULATOR THẬT, gọi backend THẬT.
 //
-// Chạy (backend phải đang chạy; emulator thấy máy host qua 10.0.2.2:5206):
+// Chạy trên emulator QA riêng, backend Development cục bộ với DB test
+// và hộp thư SMS mô phỏng. Không dùng thiết bị có phiên người dùng.
 //
 //   flutter drive --driver=test_driver/integration_test.dart \
-//     --target=integration_test/app_flow_test.dart -d <device-id>
+//     --target=integration_test/app_flow_test.dart -d <device-id> \
+//     --dart-define=API_BASE_URL=http://10.0.2.2:55229
 //
-// Ảnh chụp màn hình nằm ở build/e2e_shots/. Test tạo 1 tài khoản "TEST Mobile E2E ..."
-// + 1 đơn hàng (huỷ ngay) + 1 ca chẩn đoán (huỷ ngay) trên DB dev dùng chung. Máy ảnh/thư
+// Ảnh chụp màn hình nằm ở build/e2e_shots/. Hai luồng tạo hai tài khoản,
+// 1 đơn hàng (huỷ ngay) và 1 ca chẩn đoán (huỷ ngay) trên DB test. Máy ảnh/thư
 // viện ảnh được thay bằng ảnh PNG 1x1 có sẵn để không cần thao tác tay.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:farmer_mobile/app.dart';
+import 'package:farmer_mobile/core/config/app_config.dart';
 import 'package:farmer_mobile/features/ai_doctor/data/diagnosis_repository.dart';
 import 'package:farmer_mobile/core/storage/app_prefs.dart';
 import 'package:farmer_mobile/features/auth/widgets/auth_widgets.dart';
@@ -40,6 +43,8 @@ class _FilePicker implements PhotoPicker {
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  const screenshots = bool.fromEnvironment('E2E_SCREENSHOTS', defaultValue: true);
+  const currencyOnly = bool.fromEnvironment('E2E_CURRENCY_ONLY');
 
   Future<void> pumpUntil(WidgetTester t, Finder f,
       {Duration timeout = const Duration(seconds: 40), String? what}) async {
@@ -48,15 +53,18 @@ void main() {
       await t.pump(const Duration(milliseconds: 150));
       if (f.evaluate().isNotEmpty) return;
     }
-    try { await binding.takeScreenshot('FAIL_${(what ?? 'x').replaceAll(RegExp(r'[^A-Za-z0-9]'), '_')}'); } catch (_) {}
+    if (screenshots) {
+      try { await binding.takeScreenshot('FAIL_${(what ?? 'x').replaceAll(RegExp(r'[^A-Za-z0-9]'), '_')}').timeout(const Duration(seconds: 15)); } catch (_) {}
+    }
     throw TestFailure('Không thấy ${what ?? f} sau ${timeout.inSeconds}s');
   }
 
   Future<void> settle(WidgetTester t, [int ms = 600]) => t.pump(Duration(milliseconds: ms));
 
   Future<void> shot(WidgetTester t, String name) async {
+    if (!screenshots) return;
     await settle(t, 500);
-    await binding.takeScreenshot(name);
+    await binding.takeScreenshot(name).timeout(const Duration(seconds: 15));
   }
 
   Future<void> tap(WidgetTester t, Finder f, {bool scroll = true}) async {
@@ -72,7 +80,12 @@ void main() {
         await t.ensureVisible(f.first);
       } catch (_) {}
     }
-    await t.tap(f.first);
+    // Verification/cart snackbars can still cover a bottom action after fast navigation.
+    // Wait for an actual pointer target instead of recording a missed tap as a completed action.
+    for (var attempt = 0; attempt < 24 && f.hitTestable().evaluate().isEmpty; attempt++) {
+      await t.pump(const Duration(milliseconds: 250));
+    }
+    await t.tap(f.hitTestable().first);
     await settle(t);
   }
 
@@ -103,6 +116,41 @@ void main() {
     }
   }
 
+  // Read only the message generated for this new account on the local
+  // Development server. The app still submits it to the normal verifier.
+  Future<void> verifyRegistration(WidgetTester t, String phone) async {
+    final base = Uri.parse(AppConfig.apiBaseUrl);
+    final field = find.byKey(const Key('verify_code'));
+    await pumpUntil(t, field, what: 'xác minh số điện thoại');
+    if (!{'10.0.2.2', '127.0.0.1', 'localhost'}.contains(base.host)) {
+      throw TestFailure('Cần máy chủ Development cục bộ cho hộp thư SMS.');
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 500));
+        final req = await client.getUrl(base.resolve('/api/dev/sms-outbox'));
+        final res = await req.close().timeout(const Duration(seconds: 5));
+        if (res.statusCode != 200) {
+          throw TestFailure('Hộp thư SMS Development chưa bật.');
+        }
+        final messages = jsonDecode(await res.transform(utf8.decoder).join()) as List;
+        for (final msg in messages) {
+          final destination = msg['destination'];
+          if (destination != phone && destination != '+84${phone.substring(1)}') continue;
+          final code = msg['code'] as String;
+          if (code.isEmpty) continue;
+          await type(t, const Key('verify_code'), code);
+          await tap(t, find.byType(AuthSubmitButton));
+          return;
+        }
+      }
+      throw TestFailure('Không nhận được mã xác minh từ hộp thư Development.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<void> launch(WidgetTester t, {Object? key}) async {
     final prefs = await SharedPreferences.getInstance();
     await t.pumpWidget(ProviderScope(
@@ -116,7 +164,9 @@ void main() {
   }
 
   testWidgets(
-      'luồng chính: đăng ký → mua hàng → huỷ đơn → hồ sơ → chẩn đoán → đăng xuất/đăng nhập → khôi phục phiên',
+      currencyOnly
+          ? 'tiền tệ: đăng ký → giỏ chọn hàng → checkout → payOS mô phỏng → huỷ đơn'
+          : 'luồng chính: đăng ký → mua hàng → huỷ đơn → hồ sơ → chẩn đoán → đăng xuất/đăng nhập → khôi phục phiên',
       (tester) async {
     final rnd = Random.secure();
     final phone = '09${List.generate(8, (_) => rnd.nextInt(10)).join()}';
@@ -125,7 +175,7 @@ void main() {
     const password = 'Test@12345678';
 
     await const FlutterSecureStorage().deleteAll();
-    await binding.convertFlutterSurfaceToImage();
+    if (screenshots) await binding.convertFlutterSurfaceToImage();
     await launch(tester);
 
     // ── Giới thiệu → Chào mừng → Đăng ký ──────────────────────────
@@ -142,6 +192,7 @@ void main() {
     await type(tester, const Key('register_confirm'), password);
     await shot(tester, '03_register_filled');
     await tap(tester, find.byType(AuthSubmitButton));
+    await verifyRegistration(tester, phone);
 
     // ── Trang chủ (dữ liệu thật của tài khoản mới) ────────────────
     await pumpUntil(tester, find.byKey(const Key('home_greeting')),
@@ -168,10 +219,11 @@ void main() {
     for (var i = 0; i < tries && !added; i++) {
       await tap(tester, cards.at(i));
       await pumpUntil(tester, find.byKey(const Key('add_to_cart')), what: 'chi tiết sản phẩm');
-      final btn = tester.widget<ElevatedButton>(find.byKey(const Key('add_to_cart')));
+      final btn = tester.widget<ButtonStyleButton>(find.byKey(const Key('add_to_cart')));
       if (btn.onPressed != null) {
         await shot(tester, '06_product_detail');
         await tap(tester, find.byKey(const Key('add_to_cart')));
+        await pumpUntil(tester, find.textContaining('vào giỏ hàng.'), what: 'thêm hàng đã được backend xác nhận');
         await settle(tester, 800);
         added = true;
       }
@@ -180,18 +232,32 @@ void main() {
     }
     expect(added, isTrue, reason: 'phải có ít nhất 1 sản phẩm đặt mua được');
 
-    // ── Giỏ → xác nhận → đặt hàng nhận tại cửa hàng ───────────────
+    // ── Giỏ → xác nhận → đặt hàng giao tận nơi ───────────────
     await tap(tester, find.byKey(const Key('cart_button')));
     await pumpUntil(tester, find.byKey(const Key('cart_checkout')), what: 'giỏ hàng');
+    await tap(tester, find.byKey(const Key('cart_select_all')));
     await shot(tester, '07_cart');
     await tap(tester, find.byKey(const Key('cart_checkout')));
-    await pumpUntil(tester, find.byKey(const Key('opt_pickup')), what: 'xác nhận đặt hàng');
-    await tap(tester, find.byKey(const Key('opt_pickup')));
+    await pumpUntil(tester, find.byKey(const Key('opt_delivery')), what: 'xác nhận đặt hàng');
+    await pumpUntil(tester, find.byKey(const Key('address_add_first')));
+    await tap(tester, find.byKey(const Key('address_add_first')));
+    await pumpUntil(tester, find.byKey(const Key('addr_name')));
+    await type(tester, const Key('addr_name'), name);
+    await type(tester, const Key('addr_phone'), phone);
+    await type(tester, const Key('addr_province'), 'Cần Thơ');
+    await type(tester, const Key('addr_line'), '12 Đường thử nghiệm');
+    await tap(tester, find.widgetWithText(ElevatedButton, 'Lưu địa chỉ'));
+    await pumpUntil(tester, find.text('$name · $phone'), what: 'địa chỉ vừa lưu');
     await tap(tester, find.byKey(const Key('order_agree')));
     await shot(tester, '08_checkout');
     await tap(tester, find.byKey(const Key('checkout_submit')));
-    await pumpUntil(tester, find.byKey(const Key('order_number')),
-        what: 'chi tiết đơn vừa đặt');
+    // Opening a pending result is not proof of collection: settle through the real Local API first.
+    await pumpUntil(tester, find.text('Thanh toán nhanh (môi trường thử)'), what: 'nút thanh toán mô phỏng');
+    await tap(tester, find.text('Thanh toán nhanh (môi trường thử)'));
+    await pumpUntil(tester, find.text('Thanh toán thành công!'), what: 'thanh toán PAID qua API Local');
+    await pumpUntil(tester, find.text('Xem chi tiết đơn hàng'), what: 'kết quả thanh toán mô phỏng');
+    await tap(tester, find.text('Xem chi tiết đơn hàng'));
+    await pumpUntil(tester, find.byKey(const Key('order_cancel')));
     await shot(tester, '09_order_detail');
 
     // ── Huỷ đơn ───────────────────────────────────────────────────
@@ -201,6 +267,10 @@ void main() {
     await tap(tester, find.byKey(const Key('cancel_confirm')));
     await pumpUntil(tester, find.text('Đã huỷ'), what: 'trạng thái Đã huỷ');
     await shot(tester, '11_order_cancelled');
+    if (currencyOnly) {
+      await tester.pump(const Duration(seconds: 1));
+      return; // The independent profile/AI workflow is outside currency acceptance.
+    }
 
     // ── Hồ sơ: thiết bị đăng nhập, trả hàng, trợ giúp ─────────────
     await backToTabs(tester);
@@ -297,7 +367,7 @@ void main() {
     const newPassword = 'Test@87654321';
 
     await const FlutterSecureStorage().deleteAll();
-    await binding.convertFlutterSurfaceToImage();
+    if (screenshots) await binding.convertFlutterSurfaceToImage();
     await launch(tester, key: 'second');
 
     // ── Đăng ký nhanh ─────────────────────────────────────────────
@@ -311,6 +381,7 @@ void main() {
     await type(tester, const Key('register_password'), password);
     await type(tester, const Key('register_confirm'), password);
     await tap(tester, find.byType(AuthSubmitButton));
+    await verifyRegistration(tester, phone);
     await pumpUntil(tester, find.byKey(const Key('home_greeting')),
         what: 'Trang chủ sau đăng ký');
 
@@ -359,6 +430,22 @@ void main() {
       await type(tester, const Key('addr_line'), line);
     }
 
+    Future<void> saveAddress(String step) async {
+      await tap(tester, find.text('Lưu địa chỉ'));
+      // Trong hiệu ứng đóng, cả ô nhập và dòng vừa lưu đều còn trong cây.
+      final form = find.byKey(const Key('addr_name'), skipOffstage: false);
+      final end = DateTime.now().add(const Duration(seconds: 40));
+      while (form.evaluate().isNotEmpty && DateTime.now().isBefore(end)) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(form, findsNothing, reason: step);
+      // Chờ bàn phím Android thu lại và nút nhận được chạm ngay cả khi
+      // thông báo lưu thành công vẫn đang hiện.
+      final add = find.byKey(const Key('address_add')).hitTestable();
+      await pumpUntil(tester, add, timeout: const Duration(seconds: 2), what: step);
+      expect(add, findsOneWidget);
+    }
+
     bool keyStarts(Widget w, String prefix) {
       final k = w.key;
       return k is ValueKey<String> && k.value.startsWith(prefix);
@@ -371,24 +458,21 @@ void main() {
     await tap(tester, find.text('Thêm địa chỉ'));
     await pumpUntil(tester, find.byKey(const Key('addr_name')));
     await fillAddress('Người nhận A', 'Số 1 đường A');
-    await tap(tester, find.text('Lưu địa chỉ'));
-    await pumpUntil(tester, find.byKey(const Key('address_add')), what: 'quay về danh sách sau khi thêm A');
+    await saveAddress('quay về danh sách sau khi thêm A');
     expect(find.text('Người nhận A'), findsOneWidget);
     await shot(tester, '33_address_added');
 
     await tap(tester, find.byWidgetPredicate((w) => keyStarts(w, 'address_edit_')));
     await pumpUntil(tester, find.byKey(const Key('addr_line')));
     await type(tester, const Key('addr_line'), 'Số 2 đường A (đã sửa)');
-    await tap(tester, find.text('Lưu địa chỉ'));
-    await pumpUntil(tester, find.byKey(const Key('address_add')), what: 'quay về danh sách sau khi sửa A');
+    await saveAddress('quay về danh sách sau khi sửa A');
     expect(find.textContaining('đã sửa'), findsOneWidget);
 
     await tap(tester, find.byKey(const Key('address_add')));
     await pumpUntil(tester, find.byKey(const Key('addr_name')));
     await fillAddress('Người nhận B', 'Số 3 đường B');
     await tap(tester, find.byKey(const Key('addr_default')));
-    await tap(tester, find.text('Lưu địa chỉ'));
-    await pumpUntil(tester, find.byKey(const Key('address_add')), what: 'quay về danh sách sau khi thêm B');
+    await saveAddress('quay về danh sách sau khi thêm B');
     expect(find.text('Người nhận B'), findsOneWidget);
     await shot(tester, '34_address_two');
 
@@ -424,5 +508,5 @@ void main() {
     await pumpUntil(tester, find.byKey(const Key('home_greeting')),
         what: 'đăng nhập bằng mật khẩu mới');
     await shot(tester, '37_login_new_password');
-  });
+  }, skip: currencyOnly);
 }

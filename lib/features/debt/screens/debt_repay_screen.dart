@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -65,7 +64,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
     super.initState();
     final initial = widget.initialAmount;
     _controller = TextEditingController(
-        text: initial != null && initial > 0 ? '$initial' : '');
+        text: initial != null && initial > 0 ? formatMoneyInput(initial) : '');
     _previewAmount = initial != null && initial > 0 ? initial : null;
     _mode = widget.initialEntryId != null ? RepayMode.choose : RepayMode.oldestFirst;
   }
@@ -85,7 +84,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
 
   void _setPicked(String id, int value) {
     final c = _pickedFor(id);
-    c.text = '$value';
+    c.text = formatMoneyInput(value);
     c.selection = TextSelection.collapsed(offset: c.text.length);
     setState(() {});
   }
@@ -97,8 +96,8 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
     final id = widget.initialEntryId;
     if (id == null) return;
     for (final e in entries) {
-      if (e.id == id && e.outstandingAmount.floor() > 0) {
-        _pickedFor(id).text = '${e.outstandingAmount.floor()}';
+      if (e.id == id && isWholeDong(e.outstandingAmount) && e.outstandingAmount > 0) {
+        _pickedFor(id).text = formatMoneyInput(e.outstandingAmount.toInt());
       }
     }
   }
@@ -107,7 +106,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
         for (final e in entries) _ChoiceRow.of(e, _picked[e.id]?.text ?? ''),
       ];
 
-  int? get _amount => int.tryParse(_controller.text);
+  int? get _amount => parseWholeDongInput(_controller.text);
 
   void _onChanged(String _) {
     setState(() {});
@@ -121,7 +120,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
 
   void _setAmount(int value) {
     _debounce?.cancel();
-    _controller.text = '$value';
+    _controller.text = formatMoneyInput(value);
     _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
     setState(() => _previewAmount = value);
   }
@@ -129,7 +128,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
   String? _validate(int? amount, double balance) {
     if (_controller.text.isEmpty) return null;
     if (amount == null || amount <= 0) return 'Vui lòng nhập số tiền hợp lệ';
-    if (amount > balance.floor()) {
+    if (amount > balance) {
       return 'Số tiền vượt quá tổng nợ (${formatVnd(balance)})';
     }
     return null;
@@ -160,6 +159,12 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
         error: (e, _) => ErrorRetryWidget(
             error: e, onRetry: () => ref.invalidate(debtAccountProvider)),
         data: (a) {
+          if (a != null && !isWholeDong(a.currentBalance)) {
+            return const EmptyDataWidget(
+              message: 'Dư nợ cần được cửa hàng đối soát về số tiền nguyên đồng trước khi thanh toán.',
+              fallbackIcon: Icons.info_outline,
+            );
+          }
           if (a == null || !a.hasDebt) {
             return const EmptyDataWidget(
               message: 'Bạn không còn khoản nợ nào cần thanh toán.',
@@ -177,7 +182,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
     final amount = _amount;
     final error = _validate(amount, balance);
     final valid = amount != null && amount > 0 && error == null;
-    final fullAmount = balance.floor();
+    final fullAmount = balance.toInt();
 
     return Column(
       children: [
@@ -246,9 +251,8 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                       key: const Key('repay_amount'),
                       controller: _controller,
                       keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(12),
+                      inputFormatters: const [
+                        WholeDongInputFormatter(maxDigits: 12),
                       ],
                       onChanged: _onChanged,
                       style: AppTextStyles.h3,
@@ -282,7 +286,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                           label: const Text('Trả hết nợ'),
                           onPressed: () => _setAmount(fullAmount),
                         ),
-                        if (account.hasOverdue && account.overdueAmount.floor() > 0)
+                        if (account.hasOverdue && isWholeDong(account.overdueAmount) && account.overdueAmount > 0)
                           ActionChip(
                             key: const Key('repay_overdue'),
                             shape: const StadiumBorder(),
@@ -291,7 +295,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                             avatar: const Icon(Icons.warning_amber_rounded,
                                 size: 18, color: AppColors.debtOverdue),
                             label: const Text('Trả khoản quá hạn'),
-                            onPressed: () => _setAmount(account.overdueAmount.floor()),
+                            onPressed: () => _setAmount(account.overdueAmount.toInt()),
                           ),
                       ],
                     ),
@@ -526,13 +530,14 @@ class _ChoiceRow {
   /// Lỗi của số đang nhập; null = hợp lệ hoặc bỏ trống.
   final String? problem;
 
-  /// Trả tối đa: số còn nợ, làm tròn xuống đồng (payOS chỉ nhận số nguyên).
-  int get cap => entry.outstandingAmount.floor();
+  /// A fractional backend balance requires reconciliation; never silently floor it.
+  int get cap => isWholeDong(entry.outstandingAmount) ? entry.outstandingAmount.toInt() : 0;
 
   factory _ChoiceRow.of(DebtEntrySummary e, String text) {
     if (text.isEmpty) return _ChoiceRow(e, text, 0, null);
-    final n = int.tryParse(text);
-    final cap = e.outstandingAmount.floor();
+    if (!isWholeDong(e.outstandingAmount)) return _ChoiceRow(e, text, 0, 'Khoản nợ cần cửa hàng đối soát về số tiền nguyên đồng.');
+    final n = parseWholeDongInput(text);
+    final cap = e.outstandingAmount.toInt();
     if (n == null || n < 0) return _ChoiceRow(e, text, 0, 'Vui lòng nhập số tiền hợp lệ');
     if (n > cap) return _ChoiceRow(e, text, 0, 'Không trả quá ${formatVnd(cap)} cho khoản này');
     return _ChoiceRow(e, text, n, null);
@@ -608,6 +613,8 @@ class _ChoiceTile extends StatelessWidget {
               ),
             ],
           ),
+          if (!isWholeDong(e.outstandingAmount))
+            const Text('Khoản nợ cần cửa hàng đối soát về số tiền nguyên đồng.'),
           const SizedBox(height: 10),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -617,9 +624,8 @@ class _ChoiceTile extends StatelessWidget {
                   key: Key('choose_amount_${e.id}'),
                   controller: controller,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(12),
+                  inputFormatters: const [
+                    WholeDongInputFormatter(maxDigits: 12),
                   ],
                   onChanged: (_) => onChanged(),
                   decoration: InputDecoration(

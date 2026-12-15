@@ -105,6 +105,7 @@ void main() {
         await useRealFonts(tester);
         final h = AppHarness()..signIn();
         h.realHome = true;
+        h.homeTime = DateTime(2026, 12, 12, 23, 40);
         h.debt.account0 = null;
         await h.paymentStore
             .setString(PendingPaymentStore.key, jsonEncode(_order().toJson()));

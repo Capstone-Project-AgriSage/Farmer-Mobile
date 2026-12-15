@@ -178,6 +178,7 @@ class _PayosCheckoutScreenState extends ConsumerState<PayosCheckoutScreen> with 
     final choice = await showDialog<_LeaveChoice>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('Rời trang thanh toán?'),
         content: const Text(
           'Nếu bạn đã chuyển khoản, hãy chọn "Tôi đã chuyển khoản" để kiểm tra. '

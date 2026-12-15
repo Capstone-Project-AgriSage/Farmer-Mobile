@@ -27,7 +27,8 @@ import '../providers/home_providers.dart';
 /// Bố cục: đầu trang xanh (lời chào + chuông) → thẻ lối tắt đè lên mép đầu trang →
 /// thẻ khám bệnh lúa → các mục có tiêu đề riêng (chẩn đoán, đơn hàng, công nợ).
 class HomeScreen extends ConsumerWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.now});
+  final DateTime? now;
 
   Future<void> _refresh(WidgetRef ref) async {
     ref
@@ -58,7 +59,7 @@ class HomeScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _Header(user: user),
+                _Header(user: user, now: now ?? DateTime.now()),
                 const _QuickActionsOverlap(),
                 const Padding(
                   padding: EdgeInsets.fromLTRB(16, 20, 16, 0),
@@ -107,13 +108,13 @@ String _todayLabel(DateTime now) {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.user});
+  const _Header({required this.user, required this.now});
+  final DateTime now;
 
   final SessionUser? user;
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
     final top = MediaQuery.paddingOf(context).top;
     return Container(
       width: double.infinity,

@@ -16,6 +16,7 @@ import '../../orders/data/order_repository.dart';
 import '../../orders/providers/order_providers.dart';
 import '../../orders/widgets/order_widgets.dart';
 import '../../profile/providers/profile_providers.dart';
+import '../../profile/screens/address_form_screen.dart';
 import '../data/catalog_models.dart';
 import '../providers/catalog_providers.dart';
 import '../widgets/product_widgets.dart';
@@ -131,6 +132,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     final picked = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       showDragHandle: true,
       builder: (ctx) => _AddressPicker(
         addresses: list,
@@ -139,7 +141,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     );
     if (!mounted || picked == null) return;
     if (picked == _AddressPicker.addNew) {
-      await context.push('${AppRoutes.profile}/addresses/add');
+      await openAddressForm(context);
       return;
     }
     setState(() => _addressId = picked);
@@ -180,6 +182,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
             note: _noteCtrl.text,
             cartItemIds: widget.cartItemIds?.toList(),
           );
+      if (!mounted) return;
       // Giỏ đã chuyển thành đơn: tải lại (rỗng) và làm mới danh sách đơn. Mua ngay thì [dispose] trả giỏ cũ và tự tải lại.
       if (!widget.buyNow) ref.read(cartProvider.notifier).refresh();
       invalidateOrders(ref);
@@ -220,6 +223,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
   Future<void> _warnMaybeCreated(GoRouter router) => showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
           title: const Text('Chưa nhận được phản hồi'),
           content: const Text(
             'Đơn hàng có thể đã được tạo. Bạn hãy vào mục Đơn hàng để kiểm tra trước khi đặt lại, '
@@ -354,8 +358,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                                   const SizedBox(height: 8),
                                   OutlinedButton.icon(
                                     key: const Key('address_add_first'),
-                                    onPressed: () => context
-                                        .push('${AppRoutes.profile}/addresses/add'),
+                                    onPressed: () => openAddressForm(context),
                                     icon: const Icon(Icons.add),
                                     label: const Text('Thêm địa chỉ'),
                                   ),

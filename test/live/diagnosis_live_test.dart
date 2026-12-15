@@ -47,10 +47,12 @@ void main() {
   late Directory tmp;
   late PickedPhoto photo;
   late DiagnosisCase created;
+  String? cleanupId;
 
   setUpAll(() async {
     if (!liveEnabled) return;
     tmp = Directory.systemTemp.createTempSync('diaglive');
+    addTearDown(() => tmp.deleteSync(recursive: true));
     final file = File('${tmp.path}/leaf.png')..writeAsBytesSync(base64Decode(_png));
     photo = PickedPhoto(path: file.path, name: 'leaf.png', sizeBytes: file.lengthSync());
 
@@ -77,13 +79,13 @@ void main() {
   });
 
   tearDownAll(() async {
-    if (!liveEnabled) return;
+    final id = cleanupId;
+    if (id == null) return;
     try {
-      await repo.cancel(created.id, reason: 'Dọn test');
+      await repo.cancel(id, reason: 'Dọn test');
     } on ApiException {
       // đã huỷ trong test
     }
-    tmp.deleteSync(recursive: true);
   });
 
   final skip = liveEnabled ? null : 'Đặt LIVE_API=1 để chạy test với backend thật';
@@ -91,6 +93,7 @@ void main() {
   group('Gửi ảnh thật', () {
     test('tạo ca: đúng cấu trúc; có kết quả AI ngay, hoặc FAILED và thử lại được', () async {
       created = await repo.create(photo: photo, note: '  TEST ghi chú  ');
+      cleanupId = created.id;
       // ignore: avoid_print
       print('Ca ${created.caseNumber} → ${created.status} ${created.result?.certainty ?? ''}');
 

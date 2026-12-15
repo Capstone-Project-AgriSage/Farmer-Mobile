@@ -7,6 +7,7 @@ import '../../../core/network/json_utils.dart';
 abstract class OrderStatus {
   static const pending = 'PENDING_CONFIRMATION';
   static const confirmed = 'CONFIRMED';
+  static const outForDelivery = 'OUT_FOR_DELIVERY';
   static const preparing = 'PREPARING';
   static const ready = 'READY_FOR_FULFILLMENT';
   static const partiallyFulfilled = 'PARTIALLY_FULFILLED';
@@ -20,6 +21,7 @@ abstract class OrderStatus {
     pending,
     confirmed,
     preparing,
+    outForDelivery,
     ready,
     partiallyFulfilled,
     completed,
@@ -31,6 +33,7 @@ abstract class OrderStatus {
         pending => 'Chờ xác nhận',
         confirmed => 'Đã xác nhận',
         preparing => 'Đang chuẩn bị',
+        outForDelivery => 'Đang giao hàng',
         ready => 'Sẵn sàng giao/nhận',
         partiallyFulfilled => 'Đã giao một phần',
         completed => 'Hoàn thành',
@@ -42,7 +45,7 @@ abstract class OrderStatus {
   /// (màu chữ, màu nền) của nhãn trạng thái.
   static (Color, Color) colors(String s) => switch (s) {
         pending => (AppColors.statusWarning, AppColors.statusWarningSurface),
-        confirmed || preparing || ready =>
+        confirmed || preparing || ready || outForDelivery =>
           (const Color(0xFF1565C0), const Color(0xFFE3F2FD)),
         partiallyFulfilled => (AppColors.primary, AppColors.primaryLight),
         completed => (AppColors.statusSuccess, AppColors.statusSuccessSurface),
@@ -72,8 +75,9 @@ abstract class OrderStatus {
 abstract class SettlementType {
   static const full = 'FULL_PAYMENT';
   static const credit = 'CREDIT';
+  static const cod = 'COD';
 
-  static String label(String s) => s == credit ? 'Mua ghi nợ' : 'Trả ngay';
+  static String label(String s) => s == credit ? 'Mua ghi nợ' : s == cod ? 'Thanh toán khi nhận hàng (COD)' : 'Trả ngay';
 }
 
 abstract class FulfillmentType {

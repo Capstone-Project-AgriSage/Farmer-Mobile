@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../data/models/address.dart';
-import '../../../router/app_router.dart';
 import '../../../shared/widgets/empty_data_widget.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
 import '../data/profile_repository.dart';
 import '../providers/profile_providers.dart';
+import 'address_form_screen.dart';
 
 class AddressListScreen extends ConsumerStatefulWidget {
   const AddressListScreen({super.key});
@@ -24,8 +23,14 @@ class _AddressListScreenState extends ConsumerState<AddressListScreen> {
   /// Địa chỉ đang được xử lý (đặt mặc định/xoá): khoá nút để khỏi bấm đúp.
   String? _busyId;
 
-  void _toast(String message) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+  void _toast(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(message),
+      ));
+  }
 
   Future<void> _run(String id, Future<void> Function() action, String ok) async {
     if (_busyId != null) return;
@@ -46,6 +51,7 @@ class _AddressListScreenState extends ConsumerState<AddressListScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('Xoá địa chỉ'),
         content: Text(a.isDefault
             ? 'Đây là địa chỉ mặc định. Sau khi xoá bạn sẽ không còn địa chỉ mặc định.\n\n${a.fullAddress}'
@@ -98,8 +104,7 @@ class _AddressListScreenState extends ConsumerState<AddressListScreen> {
                         message: 'Bạn chưa có địa chỉ nào.\nThêm địa chỉ để đặt hàng nhanh hơn.',
                         fallbackIcon: Icons.location_off_outlined,
                         actionText: 'Thêm địa chỉ',
-                        onActionPressed: () =>
-                            context.push('${AppRoutes.profile}/addresses/add'),
+                        onActionPressed: () => openAddressForm(context),
                       ),
                     ),
                   ],
@@ -133,8 +138,7 @@ class _AddressListScreenState extends ConsumerState<AddressListScreen> {
                       key: const Key('address_add'),
                       onPressed: full
                           ? null
-                          : () =>
-                              context.push('${AppRoutes.profile}/addresses/add'),
+                          : () => openAddressForm(context),
                       icon: const Icon(Icons.add),
                       label: const Text('Thêm địa chỉ mới'),
                     ),
@@ -229,8 +233,7 @@ class _AddressCard extends StatelessWidget {
                 key: Key('address_edit_${a.id}'),
                 onPressed: busy
                     ? null
-                    : () => context
-                        .push('${AppRoutes.profile}/addresses/edit/${a.id}'),
+                    : () => openAddressForm(context, id: a.id),
                 child: const Text('Sửa'),
               ),
               TextButton(

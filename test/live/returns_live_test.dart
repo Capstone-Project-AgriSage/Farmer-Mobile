@@ -9,6 +9,12 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:farmer_mobile/data/models/address.dart';
+import 'dart:convert';
+import 'dart:io';
+import 'package:image_picker/image_picker.dart';
+import 'package:farmer_mobile/features/profile/data/profile_repository.dart';
+
 import 'package:farmer_mobile/core/auth/session_provider.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/dio_client.dart';
@@ -40,6 +46,9 @@ void main() {
   late ReturnRepository returns;
   late OrderRepository orders;
   late OrderDetail order;
+  String? cleanupId;
+  late String pickupAddressId;
+  late XFile evidencePhoto;
 
   setUpAll(() async {
     if (!liveEnabled) return;
@@ -81,13 +90,23 @@ void main() {
     await cart.clear();
     await cart.add(storeProductId: productId!, packagingId: packId!, quantity: 1);
     order = await orders.checkout(settlementType: 'FULL_PAYMENT', fulfillmentType: 'PICKUP');
+    cleanupId = order.id;
+    final pickup = await c.read(profileRepositoryProvider).createAddress(const AddressInput(
+        recipientName: 'TEST Local Return', recipientPhone: '0912345678',
+        addressLine: '12 Local QA', province: 'Cần Thơ', addressType: 'FARM'));
+    pickupAddressId = pickup.id;
+    final proof = File('${Directory.systemTemp.path}/agrisage-return-$code.png');
+    await proof.writeAsBytes(base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+    evidencePhoto = XFile(proof.path);
+    addTearDown(() async { if (await proof.exists()) await proof.delete(); });
   });
 
   tearDownAll(() async {
-    if (!liveEnabled) return;
+    final id = cleanupId;
+    if (id == null) return;
     try {
-      final o = await orders.get(order.id);
-      if (OrderStatus.canCancel(o.status)) await orders.cancel(order.id, reason: 'Dọn test');
+      final o = await orders.get(id);
+      if (OrderStatus.canCancel(o.status)) await orders.cancel(id, reason: 'Dọn test');
     } on ApiException {
       // bỏ qua
     }
@@ -117,6 +136,8 @@ void main() {
     test('hàng chưa giao: backend từ chối bằng lỗi nghiệp vụ, app báo tiếng Việt', () async {
       final e = await _failure(() => returns.create(
             orderId: order.id,
+            pickupAddressId: pickupAddressId,
+            evidencePhoto: evidencePhoto,
             lines: [
               ReturnLineRequest(
                 orderItemId: order.items.first.id,
@@ -136,6 +157,8 @@ void main() {
     test('đơn không tồn tại → 404 hoặc 422 có thông báo tiếng Việt', () async {
       final e = await _failure(() => returns.create(
             orderId: _ghost,
+            pickupAddressId: pickupAddressId,
+            evidencePhoto: evidencePhoto,
             lines: const [
               ReturnLineRequest(
                 orderItemId: _ghost,

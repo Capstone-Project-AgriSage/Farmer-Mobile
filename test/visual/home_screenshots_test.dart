@@ -33,6 +33,7 @@ void main() {
       await useRealFonts(tester);
       final h = AppHarness()..signIn();
       h.realHome = true;
+      h.homeTime = DateTime(2026, 12, 12, 23, 40);
       setup?.call(h);
       await h.pump(tester, initial: route);
       tester.view.physicalSize = Size(width * 2, 844 * 2);
@@ -118,11 +119,13 @@ void main() {
       });
 
       testWidgets('thiết bị đăng nhập', (tester) async {
+        // Keep absolute labels stable while relative activity stays relative to today.
+        final snapshot = DateTime(2026, 12, 12, 23, 40);
         final now = DateTime.now();
         await open(tester, '/profile/sessions', setup: (h) {
           h.repo.sessions0 = [
-            AuthSession(id: 'a', createdAt: now.subtract(const Duration(days: 1)), lastUsedAt: now.subtract(const Duration(minutes: 2)), expiresAt: now.add(const Duration(days: 29)), isCurrent: true),
-            AuthSession(id: 'b', createdAt: now.subtract(const Duration(days: 9)), lastUsedAt: now.subtract(const Duration(days: 3)), expiresAt: now.add(const Duration(days: 21)), isCurrent: false),
+            AuthSession(id: 'a', createdAt: snapshot.subtract(const Duration(days: 1)), lastUsedAt: now.subtract(const Duration(minutes: 2)), expiresAt: snapshot.add(const Duration(days: 29)), isCurrent: true),
+            AuthSession(id: 'b', createdAt: snapshot.subtract(const Duration(days: 9)), lastUsedAt: now.subtract(const Duration(days: 3)), expiresAt: snapshot.add(const Duration(days: 21)), isCurrent: false),
           ];
         });
         await shoot(tester, '${tag}_sessions');

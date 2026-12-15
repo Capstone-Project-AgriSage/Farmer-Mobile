@@ -39,6 +39,7 @@ class _ReturnDetailScreenState extends ConsumerState<ReturnDetailScreen> {
 
   Future<void> _cancel(ReturnDetail d) async {
     final reason = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (_) => _CancelDialog(returnNumber: d.returnNumber),
     );
@@ -418,6 +419,7 @@ class _CancelDialogState extends State<_CancelDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('Huỷ yêu cầu trả hàng'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

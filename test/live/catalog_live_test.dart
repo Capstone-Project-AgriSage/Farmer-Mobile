@@ -72,7 +72,11 @@ void main() {
 
     final all = await catalog.products(pageSize: 100);
     final details = [for (final p in all.items) await catalog.product(p.id)];
-    priced = details.firstWhere((d) => d.purchasable.isNotEmpty);
+    // Ưu tiên sản phẩm kiểm tra được cả hai quy cách dù thứ tự catalog thay đổi.
+    priced = details.firstWhere(
+      (d) => d.purchasable.length >= 2,
+      orElse: () => details.firstWhere((d) => d.purchasable.isNotEmpty),
+    );
     final noPrice = details.where((d) => d.purchasable.isEmpty);
     unpriced = noPrice.isEmpty ? null : noPrice.first;
   });

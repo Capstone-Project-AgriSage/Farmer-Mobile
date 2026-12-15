@@ -78,6 +78,7 @@ class _DiagnoseCaseScreenState extends ConsumerState<DiagnoseCaseScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('Huỷ ca chẩn đoán'),
         content: Text('Bạn muốn huỷ ca ${c.caseNumber}? Ca sẽ được lưu là đã huỷ.'),
         actions: [

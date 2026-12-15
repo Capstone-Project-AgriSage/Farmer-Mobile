@@ -6,11 +6,28 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../data/models/address.dart';
+import '../../../router/app_router.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../auth/data/auth_validators.dart';
 import '../../auth/widgets/auth_widgets.dart';
 import '../data/location_service.dart';
 import '../providers/profile_providers.dart';
+
+// Hiện thông báo trên màn hình gọi để Scaffold tính đúng chỗ cho thanh
+// thao tác của sổ địa chỉ hoặc thanh đặt hàng của checkout.
+Future<void> openAddressForm(BuildContext context, {String? id}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.clearSnackBars();
+  final action = id == null ? 'add' : 'edit/$id';
+  final saved = await context.push<bool>('${AppRoutes.profile}/addresses/$action');
+  if (saved != true || !messenger.mounted) return;
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(const SnackBar(
+      behavior: SnackBarBehavior.floating,
+      content: Text('Đã lưu địa chỉ.'),
+    ));
+}
 
 class AddressFormScreen extends ConsumerWidget {
   /// null = thêm mới; có id = sửa địa chỉ đó.
@@ -166,11 +183,11 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
 
   Future<void> _submit() async {
     if (_isSubmitting || !_formKey.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
     setState(() {
       _isSubmitting = true;
       _error = '';
     });
-    final messenger = ScaffoldMessenger.of(context);
     final input = AddressInput(
       recipientName: _name.text,
       // Gửi số đã chuẩn hoá cho đồng nhất.
@@ -191,9 +208,8 @@ class _AddressFormState extends ConsumerState<_AddressForm> {
       } else {
         await notifier.create(input);
       }
-      messenger.showSnackBar(
-          const SnackBar(content: Text('Đã lưu địa chỉ.')));
-      if (mounted && context.canPop()) context.pop();
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (context.canPop()) context.pop(true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

@@ -31,6 +31,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: Text(message),
         actions: [

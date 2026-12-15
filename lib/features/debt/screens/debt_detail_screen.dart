@@ -30,6 +30,7 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
 
   Future<void> _dispute() async {
     final reason = await showDialog<String>(
+      barrierDismissible: false,
       context: context,
       builder: (_) => const _DisputeDialog(),
     );
@@ -490,6 +491,7 @@ class _DisputeDialogState extends State<_DisputeDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true,
       title: const Text('Khiếu nại khoản nợ'),
       content: Column(
         mainAxisSize: MainAxisSize.min,

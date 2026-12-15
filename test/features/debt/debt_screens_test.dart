@@ -484,7 +484,7 @@ void main() {
       expect(find.byType(DebtRepayScreen), findsOneWidget);
       expect(find.byKey(const Key('repay_amount')), findsNothing,
           reason: 'không mở kiểu trừ khoản đến hạn trước');
-      expect(amountOf(tester, 'a'), '1500000');
+      expect(amountOf(tester, 'a'), '1.500.000');
       expect(amountOf(tester, 'b'), '');
       expect(textOf(tester, 'choose_total'), '1.500.000 đ');
     });
@@ -744,11 +744,18 @@ void main() {
       expect(h.debt.previews, isEmpty);
     });
 
-    testWidgets('chỉ nhận chữ số (dán chữ/dấu chấm bị loại)', (tester) async {
+    testWidgets('dán số tiền sai không được biến thành số tiền khác', (tester) async {
       await repay(tester);
       await tester.enterText(find.byKey(const Key('repay_amount')), '1.5a00');
       await tester.pump();
-      expect(tester.widget<TextField>(find.byKey(const Key('repay_amount'))).controller!.text, '1500');
+      expect(tester.widget<TextField>(find.byKey(const Key('repay_amount'))).controller!.text, '');
+    });
+
+    testWidgets('dư nợ có phần lẻ từ backend cần đối soát, không làm tròn để trả hết', (tester) async {
+      final h = await repay(tester, balance: 3000000.5);
+      expect(find.text('Dư nợ cần được cửa hàng đối soát về số tiền nguyên đồng trước khi thanh toán.'), findsOneWidget);
+      expect(find.byKey(const Key('repay_submit')), findsNothing);
+      expect(h.debt.previews, isEmpty);
     });
 
     testWidgets('số 0 không hợp lệ', (tester) async {
@@ -766,7 +773,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<TextField>(find.byKey(const Key('repay_amount'))).controller!.text,
-          '3000000');
+          '3.000.000');
       expect(h.debt.previews, [3000000]);
       expect(find.text('Trả hết'), findsNWidgets(2));
     });
@@ -781,7 +788,7 @@ void main() {
       await tester.tap(find.byKey(const Key('repay_overdue')));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(find.byKey(const Key('repay_amount'))).controller!.text,
-          '1200000');
+          '1.200.000');
     });
 
     testWidgets('mở với số gợi ý (từ chi tiết) thì xem trước ngay, không cần gõ', (tester) async {
@@ -866,7 +873,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('choose_full_early')));
         await tester.pump();
-        expect(amountOf(tester, 'early'), '1600000');
+        expect(amountOf(tester, 'early'), '1.600.000');
         await tester.enterText(find.byKey(const Key('choose_amount_late')), '300000');
         await tester.pump();
 
@@ -907,12 +914,12 @@ void main() {
         expect(submit(tester).onPressed, isNull);
       });
 
-      testWidgets('số lẻ đồng: Trả hết làm tròn xuống (payOS chỉ nhận số nguyên)', (tester) async {
+      testWidgets('số lẻ đồng cần đối soát, không âm thầm làm tròn xuống', (tester) async {
         await choose(tester);
         await tester.ensureVisible(find.byKey(const Key('choose_full_half')));
-        await tester.tap(find.byKey(const Key('choose_full_half')));
-        await tester.pump();
-        expect(amountOf(tester, 'half'), '1000000');
+        expect(tester.widget<TextButton>(find.byKey(const Key('choose_full_half'))).onPressed, isNull);
+        expect(amountOf(tester, 'half'), '');
+        expect(find.text('Khoản nợ cần cửa hàng đối soát về số tiền nguyên đồng.'), findsOneWidget);
         expect(find.text('Không trả quá 1.000.000 đ cho khoản này'), findsNothing);
       });
 
@@ -920,7 +927,7 @@ void main() {
         await choose(tester);
         await tester.enterText(find.byKey(const Key('choose_amount_late')), '1.2a0');
         await tester.pump();
-        expect(amountOf(tester, 'late'), '120');
+        expect(amountOf(tester, 'late'), '');
 
         await tester.enterText(find.byKey(const Key('choose_amount_late')), '0');
         await tester.pump();
@@ -938,7 +945,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('repay_mode_choose')));
         await tester.pumpAndSettle();
-        expect(amountOf(tester, 'late'), '250000');
+        expect(amountOf(tester, 'late'), '250.000');
       });
 
       testWidgets('lỗi tải danh sách: Thử lại', (tester) async {

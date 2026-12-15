@@ -86,6 +86,7 @@ class _CartScreenState extends ConsumerState<CartScreen> with WidgetsBindingObse
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('Xoá toàn bộ giỏ hàng'),
         content: const Text('Bạn có chắc muốn xoá tất cả sản phẩm trong giỏ?'),
         actions: [
