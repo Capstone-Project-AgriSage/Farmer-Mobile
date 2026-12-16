@@ -42,6 +42,7 @@ class DebtRepository {
     int page = 1,
     int size = pageSize,
     String? status,
+    String? orderId,
   }) =>
       apiCall(() async {
         final overdue = status == DebtStatus.overdueFilter;
@@ -51,6 +52,7 @@ class DebtRepository {
             'page': page,
             'pageSize': size,
             if (overdue) 'overdueOnly': true else 'status': status,
+            'orderId': orderId,
             // Mọi bộ lọc: khoản mới phát sinh lên đầu, để bác thấy ngay khoản vừa mua.
             'sortBy': 'CreatedAt',
             'descending': true,
@@ -77,7 +79,11 @@ class DebtRepository {
       for (final p in pages)
         for (final e in p.items)
           if (!e.isClosed) e,
-    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    ]..sort((a, b) {
+        // Các kỳ của một lần mua ghi nợ cùng lúc: kỳ đến hạn trước đứng trước.
+        final byCreated = b.createdAt.compareTo(a.createdAt);
+        return byCreated != 0 ? byCreated : a.dueDate.compareTo(b.dueDate);
+      });
     return all.take(limit).toList();
   }
 
@@ -139,6 +145,10 @@ class DebtRepository {
           }
           if (d.contains('still has money owed')) {
             return e.withMessage('Khoản nợ đã trả xong nên không cần gia hạn.');
+          }
+          if (d.contains('season')) {
+            return e.withMessage(
+                'Chỉ khoản nợ trả cuối vụ mới xin gia hạn được. Với khoản này, hãy liên hệ cửa hàng.');
           }
           if (d.contains('note must be')) {
             return e.withMessage(

@@ -1,5 +1,6 @@
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/dio_client.dart';
+import 'package:farmer_mobile/features/orders/data/credit_plan.dart';
 import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/orders/data/order_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,48 @@ void main() {
       expect(o.orderNumber, 'DH-20261012-0001');
       expect(o.address?.fullAddress, 'Ấp 3, Tân Phú, Cái Răng, Cần Thơ');
       expect(o.items.single.quantity, 2);
+    });
+
+    test('mua ghi nợ: gửi cách trả, số kỳ, dấu điều khoản và việc đồng ý', () async {
+      use((o) => jsonBody(201, orderJson(settlement: 'CREDIT', creditPlan: {
+            'plan': 'INSTALLMENTS',
+            'installments': 6,
+            'payments': sixPayments,
+          })));
+      final o = await orders.checkout(
+        settlementType: 'CREDIT',
+        fulfillmentType: 'DELIVERY',
+        addressId: 'a1',
+        creditPlan: const CreditPlanChoice(
+            plan: 'INSTALLMENTS', installments: 6, termsKey: 'k1', termsAccepted: true),
+      );
+      expect((adapter.requests.single.data as Map)['creditPlan'],
+          {'plan': 'INSTALLMENTS', 'installments': 6, 'termsAccepted': true, 'termsKey': 'k1'});
+      expect(o.creditPlan?.label, 'Trả góp 6 kỳ');
+      expect(o.creditPlan?.received, isFalse);
+    });
+
+    test('cách trả một lần thì không gửi số kỳ', () {
+      expect(
+          const CreditPlanChoice(
+                  plan: 'END_OF_MONTH', installments: 1, termsKey: 'k1', termsAccepted: true)
+              .toJson(),
+          {'plan': 'END_OF_MONTH', 'termsAccepted': true, 'termsKey': 'k1'});
+    });
+
+    test('điều khoản đổi hoặc cách trả hết áp dụng (422): câu tiếng Việt, giữ mã lỗi', () async {
+      Future<ApiException> refused(String code) => checkoutFails({
+            'title': 'x',
+            'status': 422,
+            'detail': 'The credit plan cannot be used.',
+            'errors': {
+              'creditPlan': [code]
+            },
+          });
+      final changed = await refused('TERMS_CHANGED');
+      expect(changed.message, contains('vừa đổi điều khoản'));
+      expect(changed.fieldErrors['creditPlan'], ['TERMS_CHANGED']);
+      expect((await refused('NO_OPEN_SEASON')).message, contains('chọn lại cách trả'));
     });
 
     test('nhận tại cửa hàng: KHÔNG gửi địa chỉ; ghi chú rỗng thì bỏ', () async {
@@ -401,32 +444,31 @@ void main() {
       await expectLater(credit.mine(), throwsA(isA<ApiException>()));
     });
 
-    test('vụ hiện tại: đọc tên vụ, hạn dự kiến (ngày không giờ) và cách tính', () async {
-      use((o) => jsonBody(200, {
-            'cropSeasonId': 's1',
-            'code': 'DX2627',
-            'name': 'Đông Xuân 2026–2027',
-            'harvestStart': '2027-02-01',
-            'harvestEnd': '2027-03-15',
-            'expectedDueDate': '2027-04-14',
-            'dueRule': 'SEASON',
-            'termDays': null,
-            'isEstimate': true,
-          }));
-      final s = await credit.currentSeason();
+    test('báo giá cách trả: gửi số tiền nguyên, đọc đủ ba cách và lịch trả', () async {
+      use((o) => jsonBody(200, quoteJson()));
+      final q = await credit.quotePlans(1560000);
 
-      expect(adapter.requests.single.path, '/api/me/crop-seasons/current');
-      expect(s.name, 'Đông Xuân 2026–2027');
-      expect(s.expectedDueDate, DateTime(2027, 4, 14));
-      expect(s.dueRule, 'SEASON');
-      expect(s.ruleLabel, 'theo hạn trả của vụ');
+      expect(adapter.requests.single.method, 'POST');
+      expect(adapter.requests.single.path, '/api/me/credit-plans/quote');
+      expect(adapter.requests.single.data, {'amount': 1560000});
+      expect(q.termsKey, 'k1');
+      expect(q.eligible, isTrue);
+      expect(q.interestFreeMonths, 1);
+      expect(formatRate(q.monthlyInterestRate), '1%');
+      expect(formatRate(q.overdueMonthlyRate), '1,5%');
+      expect([for (final o in q.available(CreditPlanType.installments)) o.installments], [3, 6]);
+      final six = q.available(CreditPlanType.installments).last;
+      expect(six.totalInterest, 39000);
+      expect([for (final p in six.payments) p.interest], [0, 7800, 7800, 7800, 7800, 7800]);
+      expect(six.payments.last.dueDate, DateTime(2027, 6, 16));
+      expect(q.available(CreditPlanType.seasonEnd).single.seasonName, 'Đông Xuân 2026–2027');
     });
 
-    test('vụ hiện tại khi chưa có tín dụng: không có ngày, không có câu giải thích', () async {
-      use((o) => jsonBody(200, {'dueRule': 'NONE', 'isEstimate': true}));
-      final s = await credit.currentSeason();
-      expect(s.expectedDueDate, isNull);
-      expect(s.ruleLabel, isNull);
+    test('cách trả đã chọn chỉ còn đúng khi cùng điều khoản và vẫn chọn được', () {
+      const six = CreditPlanChoice(plan: 'INSTALLMENTS', installments: 6, termsKey: 'k1');
+      expect(six.optionIn(quoteOf(1560000))?.installments, 6);
+      expect(six.optionIn(CreditPlanQuote.fromJson(quoteJson(termsKey: 'k2'))), isNull);
+      expect(six.optionIn(CreditPlanQuote.fromJson(quoteJson(installments: false))), isNull);
     });
   });
 

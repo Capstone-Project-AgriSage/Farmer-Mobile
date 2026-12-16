@@ -589,7 +589,10 @@ class _ChoiceTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(e.orderNumber ?? e.entryNumber,
+                    Text(
+                        [e.orderNumber ?? e.entryNumber, e.interest.installmentText]
+                            .whereType<String>()
+                            .join(' · '),
                         style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 2),
                     Text(
@@ -666,6 +669,11 @@ class _Preview extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final preview = ref.watch(allocationPreviewProvider(amount));
+    // Bản xem trước chỉ có mã khoản nợ: thêm số kỳ để biết tiền trừ vào kỳ nào.
+    final installments = {
+      for (final e in ref.watch(openDebtEntriesProvider).valueOrNull ?? const <DebtEntrySummary>[])
+        e.id: e.interest.installmentText,
+    };
     return preview.when(
       loading: () => const Padding(
         padding: EdgeInsets.all(16),
@@ -715,7 +723,10 @@ class _Preview extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(a.entryNumber,
+                          Text(
+                              [a.entryNumber, installments[a.debtEntryId]]
+                                  .whereType<String>()
+                                  .join(' · '),
                               style: AppTextStyles.bodySmall
                                   .copyWith(fontWeight: FontWeight.w600)),
                           Text(

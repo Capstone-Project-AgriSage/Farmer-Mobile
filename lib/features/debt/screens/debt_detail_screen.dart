@@ -200,17 +200,17 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          formatVnd(d.isClosed ? d.originalAmount : d.outstandingAmount),
+                          formatVnd(d.isClosed ? d.chargedAmount : d.outstandingAmount),
                           key: const Key('debt_amount'),
                           style: AppTextStyles.h1.copyWith(
                               color: d.isClosed ? AppColors.textPrimary : AppColors.statusError),
                         ),
                       ),
-                      if (!d.isClosed && d.totalPaid > 0 && d.originalAmount > 0) ...[
+                      if (!d.isClosed && d.totalPaid > 0 && d.chargedAmount > 0) ...[
                         const SizedBox(height: 14),
                         DebtProgressBar(
                           key: const Key('debt_progress'),
-                          value: d.totalPaid / d.originalAmount,
+                          value: d.totalPaid / d.chargedAmount,
                           color: AppColors.statusSuccess,
                         ),
                       ],
@@ -219,22 +219,46 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
                       const SizedBox(height: 12),
                       InfoRow('Mã khoản nợ', d.entryNumber),
                       if (d.orderNumber != null) InfoRow('Đơn hàng', d.orderNumber!),
+                      if (d.interest.planLabel != null)
+                        InfoRow(
+                            'Cách trả',
+                            [d.interest.planLabel, d.interest.installmentText]
+                                .whereType<String>()
+                                .join(' · '),
+                            key: const Key('debt_plan')),
                       InfoRow('Nguồn', DebtEntryDetail.sourceLabel(d.sourceType)),
                       InfoRow('Ngày lập', formatDate(d.createdAt)),
                       InfoRow('Hạn thanh toán', formatDate(d.dueDate),
                           valueColor: overdue ? AppColors.statusError : null,
                           bold: overdue),
-                      InfoRow('Giá trị ghi nợ', formatVnd(d.originalAmount)),
+                      InfoRow(d.interest.planType == null ? 'Giá trị ghi nợ' : 'Tiền hàng',
+                          formatVnd(d.originalAmount)),
+                      if (d.interest.interestAmount > 0)
+                        InfoRow('Lãi trong kỳ', formatVnd(d.interest.interestAmount),
+                            key: const Key('debt_interest')),
+                      if (d.interest.overdueInterestAmount > 0)
+                        InfoRow('Lãi trả trễ', formatVnd(d.interest.overdueInterestAmount),
+                            key: const Key('debt_overdue_interest'),
+                            valueColor: AppColors.statusError),
                       InfoRow('Đã trả', formatVnd(d.totalPaid),
                           valueColor: d.totalPaid > 0 ? AppColors.statusSuccess : null),
                       if (d.reduced > 0)
                         InfoRow('Đã giảm (trả hàng, giảm nợ, xóa nợ)', formatVnd(d.reduced),
                             key: const Key('debt_reduced')),
                       InfoRow('Còn nợ', formatVnd(d.outstandingAmount)),
+                      if (!d.isClosed && d.interest.upcomingInterest > 0) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Đến hạn bạn trả ${formatVnd(d.outstandingAmount + d.interest.upcomingInterest)}, gồm ${formatVnd(d.interest.upcomingInterest)} lãi chưa tới ngày tính. Trả hết trước ngày tính lãi thì không mất phần lãi này.',
+                          key: const Key('debt_upcoming'),
+                          style: AppTextStyles.bodySmall
+                              .copyWith(color: AppColors.textSecondary),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                if (d.orderId != null) _DebtBreakdown(orderId: d.orderId!, debtAmount: d.originalAmount),
+                if (d.orderId != null) _DebtBreakdown(entry: d),
                 if (d.orderLines.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   SectionCard(
@@ -318,7 +342,7 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
                     ),
                   ),
                 ],
-                if (!d.isClosed && d.outstandingAmount > 0) ...[
+                if (!d.isClosed && d.outstandingAmount > 0 && d.interest.canExtend) ...[
                   const SizedBox(height: 16),
                   _ExtensionSection(
                     entry: d,
@@ -822,15 +846,22 @@ class _DetailSkeleton extends StatelessWidget {
 /// Vì sao số ghi nợ khác tổng đơn: giá trị hàng đổi lại (đơn nhận khi đổi hàng) và tiền đã trả khi mua được trừ trước.
 /// Chỉ hiện khi có phần được trừ; lỗi tải thì im lặng (phần còn lại của màn vẫn dùng được).
 class _DebtBreakdown extends ConsumerWidget {
-  const _DebtBreakdown({required this.orderId, required this.debtAmount});
+  const _DebtBreakdown({required this.entry});
 
-  final String orderId;
-  final double debtAmount;
+  final DebtEntryDetail entry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final orderId = entry.orderId!;
     final pay = ref.watch(orderPaymentsProvider(orderId)).valueOrNull;
     if (pay == null) return const SizedBox.shrink();
+    var debtAmount = entry.originalAmount;
+    if (entry.interest.installmentCount > 1) {
+      // Trả góp: đơn được ghi thành nhiều khoản, so với tổng đơn thì phải cộng đủ các kỳ.
+      final all = ref.watch(orderDebtsProvider(orderId)).valueOrNull;
+      if (all == null) return const SizedBox.shrink();
+      debtAmount = all.fold(0, (sum, e) => sum + e.originalAmount);
+    }
     final paid = [for (final p in pay.payments) if (p.status == PaymentStatus.paid && p.amount > 0) p];
     if (paid.isEmpty || pay.orderTotal <= debtAmount) return const SizedBox.shrink();
     final exchange = paid.any((p) => p.method == PaymentMethod.exchangeCredit);

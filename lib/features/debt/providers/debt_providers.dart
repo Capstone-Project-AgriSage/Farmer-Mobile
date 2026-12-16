@@ -48,6 +48,15 @@ final openDebtEntriesProvider =
     });
 });
 
+/// Các khoản nợ của một đơn (mỗi kỳ trả góp là một khoản).
+final orderDebtsProvider = FutureProvider.autoDispose
+    .family<List<DebtEntrySummary>, String>((ref, orderId) async {
+  final page = await ref
+      .watch(debtRepositoryProvider)
+      .entries(size: DebtRepository.choosablePageSize, orderId: orderId);
+  return page.items;
+});
+
 /// Xem trước phân bổ cho một số tiền nguyên đồng.
 final allocationPreviewProvider = FutureProvider.autoDispose
     .family<AllocationPreview, int>(
@@ -59,6 +68,7 @@ void invalidateDebt(WidgetRef ref) {
     ..invalidate(debtAccountProvider)
     ..invalidate(upcomingDebtsProvider)
     ..invalidate(openDebtEntriesProvider)
+    ..invalidate(orderDebtsProvider)
     ..invalidate(myDebtEntriesProvider)
     ..invalidate(debtRepaymentsProvider);
 }

@@ -12,12 +12,17 @@ class HelpSupportScreen extends StatelessWidget {
     (
       'Làm sao để thanh toán công nợ?',
       'Vào tab Công nợ, bấm "Trả nợ", nhập số tiền rồi thanh toán trên trang payOS (quét mã VietQR hoặc mở app ngân hàng). '
-          'Tiền luôn được trừ vào khoản đến hạn sớm nhất trước. Bạn cũng có thể trả trực tiếp tại cửa hàng.',
+          'Tiền được trừ vào khoản đến hạn sớm nhất trước, hoặc bạn tự chọn khoản muốn trả. Bạn cũng có thể trả trực tiếp tại cửa hàng.',
     ),
     (
       'Khi nào tôi mua ghi nợ được?',
       'Khi cửa hàng đã cấp hạn mức tín dụng cho bạn. Hạn mức và số nợ hiện tại xem ở tab Công nợ. '
-          'Nếu chưa có hạn mức, hãy liên hệ cửa hàng.',
+          'Nếu chưa có hạn mức, hãy liên hệ cửa hàng. Đang có nợ quá hạn thì bạn trả xong phần đó mới mua ghi nợ tiếp được.',
+    ),
+    (
+      'Mua ghi nợ có những cách trả nào, lãi ra sao?',
+      'Có ba cách: trả cuối tháng (đúng hạn thì không lãi), trả góp hằng tháng và trả cuối vụ. Trả góp và trả cuối vụ được miễn lãi những tháng đầu. '
+          'Khi đặt hàng, app hiện ngày trả và tiền lãi từng kỳ trước khi bạn đồng ý. Trả hết sớm thì không mất lãi của các tháng chưa tới.',
     ),
     (
       'Tôi có thể huỷ đơn hàng không?',

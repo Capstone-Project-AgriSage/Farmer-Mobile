@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/paged_result.dart';
+import 'package:farmer_mobile/features/orders/data/credit_plan.dart';
 import 'package:farmer_mobile/features/orders/data/delivery_tracking.dart';
 import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/orders/data/order_repository.dart';
@@ -17,6 +18,7 @@ Map<String, dynamic> orderJson({
   String? note,
   String? cancelReason,
   int? creditTermDays,
+  Map<String, dynamic>? creditPlan,
   bool withAddress = true,
 }) =>
     {
@@ -27,6 +29,7 @@ Map<String, dynamic> orderJson({
       'customerName': 'Trần Văn Hải',
       'settlementType': settlement,
       'creditTermDays': creditTermDays,
+      if (creditPlan != null) 'creditPlan': creditPlan,
       'fulfillmentType': fulfillment,
       'deliveryAddress': (fulfillment == 'DELIVERY' && withAddress)
           ? {
@@ -79,6 +82,7 @@ OrderDetail orderOf({
   String? note,
   String? cancelReason,
   int? creditTermDays,
+  Map<String, dynamic>? creditPlan,
 }) =>
     OrderDetail.fromJson(orderJson(
         id: id,
@@ -89,7 +93,8 @@ OrderDetail orderOf({
         total: total,
         note: note,
         cancelReason: cancelReason,
-        creditTermDays: creditTermDays));
+        creditTermDays: creditTermDays,
+        creditPlan: creditPlan));
 
 OrderSummary summaryOf(String id,
         {String status = 'PENDING_CONFIRMATION',
@@ -151,6 +156,7 @@ class FakeOrderRepository extends OrderRepository {
   int pageSize0 = 20;
 
   ({String settlement, String fulfillment, String? addressId, String? note})? lastCheckout;
+  CreditPlanChoice? lastPlan;
   String? lastCancelReason;
   final List<({int page, String? status})> listCalls = [];
   final List<int> sizeCalls = [];
@@ -162,8 +168,10 @@ class FakeOrderRepository extends OrderRepository {
     required String fulfillmentType,
     String? addressId,
     String? note,
+    CreditPlanChoice? creditPlan,
   }) async {
     calls.add('checkout');
+    lastPlan = creditPlan;
     lastCheckout = (
       settlement: settlementType,
       fulfillment: fulfillmentType,
@@ -350,10 +358,10 @@ class FakeCreditRepository extends CreditRepository {
   CreditSummary? credit;
   Object? error;
 
-  /// Vụ hiện tại; mặc định không có vụ nào đang nhận đơn (giữ câu "trả trong N ngày").
-  CurrentCropSeason season = const CurrentCropSeason(dueRule: 'NONE');
-  Object? seasonError;
-  int seasonCalls = 0;
+  /// Bảng cách trả cho số tiền hỏi; mặc định chọn được cả ba cách.
+  CreditPlanQuote Function(int amount) quote = quoteOf;
+  Object? quoteError;
+  final List<int> quoteCalls = [];
 
   @override
   Future<CreditSummary?> mine() async {
@@ -362,12 +370,84 @@ class FakeCreditRepository extends CreditRepository {
   }
 
   @override
-  Future<CurrentCropSeason> currentSeason() async {
-    seasonCalls++;
-    if (seasonError != null) throw seasonError!;
-    return season;
+  Future<CreditPlanQuote> quotePlans(int amount) async {
+    quoteCalls.add(amount);
+    if (quoteError != null) throw quoteError!;
+    return quote(amount);
   }
 }
+
+Map<String, dynamic> planPayment(int number, String due, num principal, num interest) => {
+      'number': number,
+      'dueDate': due,
+      'principal': principal,
+      'interest': interest,
+      'total': principal + interest,
+    };
+
+/// Sáu kỳ của đơn 1.560.000 đ, hạng Thường: tháng đầu 0, năm tháng sau 7.800 đ mỗi tháng.
+final sixPayments = [
+  planPayment(1, '2027-01-16', 260000, 0),
+  for (var i = 2; i <= 6; i++) planPayment(i, '2027-0$i-16', 260000, 7800),
+];
+
+/// Trả lời của backend cho đơn 1.560.000 đ (số thật, hạng Thường).
+Map<String, dynamic> quoteJson({
+  int amount = 1560000,
+  bool eligible = true,
+  String reasonCode = 'ELIGIBLE',
+  double overdueAmount = 0,
+  String termsKey = 'k1',
+  int freeMonths = 1,
+  bool season = true,
+  bool installments = true,
+}) {
+  Map<String, dynamic> option(String plan, List<Map<String, dynamic>> payments,
+          {bool available = true, String? reason, Map<String, dynamic>? season}) =>
+      {
+        'plan': plan,
+        'installments': payments.isEmpty ? 1 : payments.length,
+        'available': available,
+        'unavailableReason': reason,
+        'totalInterest': payments.fold<num>(0, (s, p) => s + (p['interest'] as num)),
+        'totalAmount': payments.fold<num>(0, (s, p) => s + (p['total'] as num)),
+        'payments': payments,
+        'season': season,
+      };
+  return {
+    'amount': amount,
+    'receivedOn': '2026-12-16',
+    'interestFreeMonths': freeMonths,
+    'monthlyInterestRate': 1,
+    'overdueMonthlyRate': 1.5,
+    'minInstallmentPrincipal': 100000,
+    'termsKey': termsKey,
+    'eligible': eligible,
+    'reasonCode': reasonCode,
+    'availableCredit': 5000000,
+    'overdueAmount': overdueAmount,
+    'plans': [
+      option('END_OF_MONTH', [planPayment(1, '2026-12-31', amount, 0)]),
+      option(
+          'INSTALLMENTS',
+          [
+            planPayment(1, '2027-01-16', 520000, 0),
+            planPayment(2, '2027-02-16', 520000, 7800),
+            planPayment(3, '2027-03-16', 520000, 7800),
+          ],
+          available: installments,
+          reason: installments ? null : 'AMOUNT_TOO_SMALL'),
+      option('INSTALLMENTS', sixPayments,
+          available: installments, reason: installments ? null : 'AMOUNT_TOO_SMALL'),
+      season
+          ? option('SEASON_END', [planPayment(1, '2027-04-14', amount, 46800)],
+              season: {'id': 's1', 'code': 'DX2627', 'name': 'Đông Xuân 2026–2027'})
+          : option('SEASON_END', [], available: false, reason: 'NO_OPEN_SEASON'),
+    ],
+  };
+}
+
+CreditPlanQuote quoteOf(int amount) => CreditPlanQuote.fromJson(quoteJson(amount: amount));
 
 CreditSummary creditOf(
         {double available = 5000000, String status = 'ACTIVE', int? term = 30, double reserved = 0}) =>
