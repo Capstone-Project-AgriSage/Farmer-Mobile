@@ -7,6 +7,7 @@ import '../../../core/network/api_call.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/network/json_utils.dart';
 import '../../../core/network/paged_result.dart';
+import 'credit_plan.dart';
 import 'delivery_tracking.dart';
 import 'order_models.dart';
 
@@ -16,8 +17,13 @@ ApiException mapCheckoutError(ApiException e) {
   if (e.statusCode == 422) {
     final d = e.detail ?? '';
     String? msg;
-    if (d.contains('OVERDUE_DEBT')) {
-      msg = 'Bạn đang có khoản nợ quá hạn. Vui lòng thanh toán nợ trước khi mua ghi nợ.';
+    final plan = e.fieldErrors['creditPlan'];
+    if (plan != null && plan.isNotEmpty) {
+      msg = plan.first == 'TERMS_CHANGED'
+          ? 'Cửa hàng vừa đổi điều khoản mua ghi nợ. Bạn xem lại lịch trả rồi đồng ý lại.'
+          : 'Cách trả bạn chọn không còn áp dụng được cho đơn này. Vui lòng chọn lại cách trả.';
+    } else if (d.contains('OVERDUE_DEBT')) {
+      msg = 'Bạn đang có khoản nợ quá hạn. Trả xong phần đó rồi mua ghi nợ tiếp, hoặc chọn trả ngay.';
     } else if (d.contains('INSUFFICIENT_CREDIT')) {
       msg = 'Hạn mức mua ghi nợ còn lại không đủ cho đơn này.';
     } else if (d.contains('CREDIT_DISABLED') ||
@@ -64,6 +70,7 @@ class OrderRepository {
     required String fulfillmentType,
     String? addressId,
     String? note,
+    CreditPlanChoice? creditPlan,
   }) =>
       apiCall(
         () async {
@@ -78,6 +85,7 @@ class OrderRepository {
               if (fulfillmentType == FulfillmentType.delivery)
                 'addressId': addressId,
               if (trimmed != null && trimmed.isNotEmpty) 'note': trimmed,
+              if (creditPlan != null) 'creditPlan': creditPlan.toJson(),
             },
           );
           return OrderDetail.fromJson(res.data!);
@@ -275,11 +283,12 @@ class CreditRepository {
     }
   }
 
-  /// Hạn trả dự kiến cho một đơn mua chịu đặt hôm nay (`GET /api/me/crop-seasons/current`).
-  Future<CurrentCropSeason> currentSeason() => apiCall(() async {
-        final res =
-            await _dio.get<Map<String, dynamic>>('/api/me/crop-seasons/current');
-        return CurrentCropSeason.fromJson(res.data!);
+  /// Các cách trả một đơn mua ghi nợ [amount] đồng, kèm ngày và lãi từng kỳ.
+  Future<CreditPlanQuote> quotePlans(int amount) => apiCall(() async {
+        final res = await _dio.post<Map<String, dynamic>>(
+            '/api/me/credit-plans/quote',
+            data: {'amount': amount});
+        return CreditPlanQuote.fromJson(res.data!);
       });
 }
 

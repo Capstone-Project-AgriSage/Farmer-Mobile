@@ -324,6 +324,11 @@ class AppHarness {
           builder: (_, s) => PaymentResultScreen(args: s.extra as PaymentResultArgs),
         ),
         GoRoute(
+          path: AppRoutes.checkoutRepay,
+          builder: (_, __) =>
+              const DebtRepayScreen(previewDelay: Duration(milliseconds: 50)),
+        ),
+        GoRoute(
           path: AppRoutes.debt,
           builder: (_, __) => const DebtOverviewScreen(),
           routes: [

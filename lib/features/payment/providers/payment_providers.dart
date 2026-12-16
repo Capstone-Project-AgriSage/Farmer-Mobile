@@ -289,6 +289,9 @@ class PaymentResultController
     ref
       ..invalidate(myOrdersProvider)
       ..invalidate(homeOrderStatsProvider)
+      // Trả nợ xong thì hạn mức còn lại và lịch trả trên đơn cũng đổi.
+      ..invalidate(myCreditProvider)
+      ..invalidate(orderDebtsProvider)
       ..invalidate(debtAccountProvider)
       ..invalidate(upcomingDebtsProvider)
       ..invalidate(openDebtEntriesProvider)

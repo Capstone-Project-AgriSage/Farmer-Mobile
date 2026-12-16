@@ -166,6 +166,40 @@ void main() {
       expect(r.map((e) => e.id), ['x-OPEN', 'x-DISPUTED']);
     });
 
+    test('upcoming: các kỳ của một lần mua ghi nợ cùng lúc, kỳ đến hạn trước đứng trước', () async {
+      use((o) => jsonBody(200, pageOf([
+            if (o.queryParameters['status'] == 'OPEN')
+              for (final i in [3, 2]) {...itemJson('k$i'), 'createdAt': '2026-12-11T02:57:00Z', 'dueDate': '2027-0$i-16'},
+            if (o.queryParameters['status'] == 'PARTIALLY_PAID')
+              {...itemJson('k1', status: 'PARTIALLY_PAID'), 'createdAt': '2026-12-11T02:57:00Z', 'dueDate': '2027-01-16'},
+          ])));
+      expect((await repo.upcoming()).map((e) => e.id), ['k1', 'k2', 'k3']);
+    });
+
+    test('các khoản nợ của một đơn: lọc theo orderId, đọc kỳ và lãi', () async {
+      use((o) => jsonBody(200, pageOf([
+            {
+              ...itemJson('k2'),
+              'interest': {
+                'planType': 'INSTALLMENTS',
+                'installmentNumber': 2,
+                'installmentCount': 6,
+                'interestAmount': 50000,
+                'overdueInterestAmount': 0,
+                'upcomingInterest': 0,
+              },
+            },
+            itemJson('cu'),
+          ])));
+      final r = await repo.entries(orderId: 'o9', size: 100);
+      expect(adapter.requests.single.queryParameters['orderId'], 'o9');
+      expect(r.items.first.interest.installmentText, 'Kỳ 2/6');
+      expect(r.items.first.interest.planLabel, 'Trả góp 6 kỳ');
+      expect(r.items.first.interest.canExtend, isFalse);
+      expect(r.items.last.interest.installmentText, isNull, reason: 'nợ cũ không có cách trả');
+      expect(r.items.last.interest.canExtend, isTrue);
+    });
+
     test('upcoming: khoản "Đã điều chỉnh" còn tiền nợ vẫn là khoản cần trả; hết nợ thì bỏ', () async {
       // Như dữ liệu thật ngày 11/12: khoản 2.400.000 đ được cửa hàng giảm còn 1.200.000 đ (ADJUSTED),
       // và bị bỏ sót khỏi "Khoản nợ cần trả" dù vẫn nằm trong tổng nợ.

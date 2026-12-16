@@ -10,6 +10,8 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/utils/money.dart';
 import '../../../router/app_router.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
+import '../../debt/providers/debt_providers.dart';
+import '../../debt/widgets/order_credit_plan_card.dart';
 import '../../orders/data/order_models.dart';
 import '../../orders/data/order_repository.dart';
 import '../../orders/providers/order_providers.dart';
@@ -38,6 +40,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   Future<void> _refreshAll() async {
     ref.invalidate(orderPaymentsProvider(_id));
     ref.invalidate(orderDeliveriesProvider(_id));
+    ref.invalidate(orderDebtsProvider(_id));
     ref.invalidate(orderDetailProvider(_id));
     try {
       await ref.read(orderDetailProvider(_id).future);
@@ -120,6 +123,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
               const SizedBox(height: 12),
               _ItemsSection(order: o),
               const SizedBox(height: 12),
+              if (o.creditPlan != null) ...[
+                OrderCreditPlanCard(
+                    orderId: _id,
+                    plan: o.creditPlan!,
+                    cancelled: o.status == OrderStatus.cancelled),
+                const SizedBox(height: 12),
+              ],
               _PaymentSection(order: o, payments: payments),
               if (o.isDelivery) ...[
                 const SizedBox(height: 12),
@@ -621,7 +631,7 @@ class _InfoSection extends StatelessWidget {
           InfoRow('Nhận hàng', FulfillmentType.label(order.fulfillmentType)),
           InfoRow(
               'Thanh toán',
-              order.isCredit && order.creditTermDays != null
+              order.isCredit && order.creditPlan == null && order.creditTermDays != null
                   ? '${SettlementType.label(order.settlementType)} · ${order.creditTermDays} ngày'
                   : SettlementType.label(order.settlementType)),
           if (order.confirmedAt != null)
@@ -761,7 +771,8 @@ class _PaymentSection extends ConsumerWidget {
                     key: const Key('pay_cancelled_note'),
                     style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
               )
-            else
+            // Đơn có cách trả: số phải trả từng kỳ nằm ở lịch trả, có cả lãi.
+            else if (order.creditPlan == null)
               InfoRow('Còn phải trả', formatVnd(p.remainingToPay),
                   valueKey: const Key('pay_remaining'),
                   valueColor: p.isFullyPaid

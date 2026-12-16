@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/json_utils.dart';
+import '../../orders/data/credit_plan.dart';
 import '../../orders/data/order_models.dart';
 
 /// Trạng thái khoản nợ (`DebtEntryStatus` của backend).
@@ -95,11 +96,13 @@ class DebtEntrySummary {
     required this.createdAt,
     this.orderNumber,
     this.reducedAmount,
+    this.interest = const DebtInterestInfo(),
   });
 
   final String id;
   final String entryNumber;
   final String? orderNumber;
+  final DebtInterestInfo interest;
   final double originalAmount;
   final double totalPaid;
   final double outstandingAmount;
@@ -107,8 +110,13 @@ class DebtEntrySummary {
   /// Trả hàng, giảm nợ, xóa nợ (API cũ không gửi trường này).
   final double? reducedAmount;
 
-  /// Nợ gốc = Đã trả + Đã giảm + Còn nợ.
-  double get reduced => reducedAmount ?? (originalAmount - totalPaid - outstandingAmount).clamp(0, double.infinity).toDouble();
+  /// Tiền hàng và mọi khoản lãi đã cộng vào nợ.
+  double get chargedAmount => originalAmount + interest.charged;
+
+  /// Tiền hàng + lãi = Đã trả + Đã giảm + Còn nợ.
+  double get reduced =>
+      reducedAmount ??
+      (chargedAmount - totalPaid - outstandingAmount).clamp(0, double.infinity).toDouble();
   final DateTime dueDate;
   final bool isOverdue;
   final int overdueDays;
@@ -131,6 +139,7 @@ class DebtEntrySummary {
         overdueDays: asInt(json['overdueDays']) ?? 0,
         status: json['status'] as String? ?? '',
         createdAt: asDate(json['createdAt']) ?? DateTime.now(),
+        interest: DebtInterestInfo.fromJson(json['interest']),
       );
 }
 
@@ -159,6 +168,8 @@ class DebtTransaction {
         'ADJUSTMENT_OUT' => 'Điều chỉnh giảm',
         'RETURN' => 'Trả hàng',
         'REVERSAL' => 'Đảo bút toán',
+        'INTEREST' => 'Lãi trong kỳ',
+        'OVERDUE_INTEREST' => 'Lãi trả trễ',
         _ => type,
       };
 
@@ -322,6 +333,7 @@ class DebtEntryDetail {
     this.orderId,
     this.orderNumber,
     this.reducedAmount,
+    this.interest = const DebtInterestInfo(),
   });
 
   final String id;
@@ -341,12 +353,18 @@ class DebtEntryDetail {
   final List<DebtAction> actions;
   final List<DebtTransaction> transactions;
   final List<DebtPaymentRef> payments;
+  final DebtInterestInfo interest;
 
   /// Trả hàng, giảm nợ, xóa nợ (API cũ không gửi trường này).
   final double? reducedAmount;
 
-  /// Nợ gốc = Đã trả + Đã giảm + Còn nợ.
-  double get reduced => reducedAmount ?? (originalAmount - totalPaid - outstandingAmount).clamp(0, double.infinity).toDouble();
+  /// Tiền hàng và mọi khoản lãi đã cộng vào nợ.
+  double get chargedAmount => originalAmount + interest.charged;
+
+  /// Tiền hàng + lãi = Đã trả + Đã giảm + Còn nợ.
+  double get reduced =>
+      reducedAmount ??
+      (chargedAmount - totalPaid - outstandingAmount).clamp(0, double.infinity).toDouble();
 
   bool get isClosed => DebtStatus.isClosed(status) || outstandingAmount <= 0;
 
@@ -378,6 +396,7 @@ class DebtEntryDetail {
       overdueDays: asInt(json['overdueDays']) ?? 0,
       status: json['status'] as String? ?? '',
       createdAt: asDate(json['createdAt']) ?? DateTime.now(),
+      interest: DebtInterestInfo.fromJson(json['interest']),
       orderLines: [
         for (final l in (order?['items'] as List? ?? const []))
           OrderLine.fromJson(l as Map<String, dynamic>),

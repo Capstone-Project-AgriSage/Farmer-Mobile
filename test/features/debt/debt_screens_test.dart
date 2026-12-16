@@ -4,6 +4,7 @@ import 'package:farmer_mobile/features/debt/screens/debt_detail_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_history_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_list_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_repay_screen.dart';
+import 'package:farmer_mobile/features/orders/data/credit_plan.dart';
 import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/payment/providers/payment_providers.dart';
 import 'package:flutter/material.dart';
@@ -57,7 +58,7 @@ void main() {
       expect(find.byKey(const Key('credit_card')), findsNothing);
     });
 
-    testWidgets('hiện hạn mức, dư nợ lấy từ sổ nợ, còn mua chịu được, kỳ hạn', (tester) async {
+    testWidgets('hiện hạn mức, dư nợ lấy từ sổ nợ, còn mua chịu được; không nói kỳ hạn chung', (tester) async {
       await open(tester, '/debt', setup: (h) {
         h.credit.credit = creditOf(available: 7000000, term: 30);
         h.debt.account0 = accountOf(balance: 3000000, open: 2);
@@ -68,7 +69,7 @@ void main() {
       expect(textOf(tester, 'credit_owing'), '3.000.000 đ',
           reason: 'ưu tiên số nợ từ sổ nợ');
       expect(textOf(tester, 'credit_available'), '7.000.000 đ');
-      expect(find.text('Kỳ hạn 30 ngày'), findsOneWidget);
+      expect(find.textContaining('Kỳ hạn'), findsNothing, reason: 'hạn trả theo cách trả của từng đơn');
       expect(textOf(tester, 'debt_balance'), '3.000.000 đ');
       final usage = tester.widget<LinearProgressIndicator>(
           find.descendant(of: find.byKey(const Key('credit_usage')), matching: find.byType(LinearProgressIndicator)));
@@ -279,6 +280,24 @@ void main() {
       expect(find.byKey(const Key('debts_load_more')), findsNothing);
     });
 
+    testWidgets('các kỳ trả góp: số kỳ, phần lãi, số phải trả khi đến hạn', (tester) async {
+      await open(tester, '/debt/list', setup: (h) => seed(h, [
+            entryOf('k1', order: 'x', original: 1666666, overdue: true, overdueDays: 30,
+                interest: const DebtInterestInfo(
+                    planType: 'INSTALLMENTS', installmentNumber: 1, installmentCount: 6, overdueInterestAmount: 25000)),
+            entryOf('k2', order: 'x', original: 1666666,
+                interest: const DebtInterestInfo(
+                    planType: 'INSTALLMENTS', installmentNumber: 2, installmentCount: 6, upcomingInterest: 50000)),
+          ]));
+      expect(find.text('Kỳ 1/6'), findsOneWidget);
+      expect(find.text('Kỳ 2/6'), findsOneWidget);
+      expect(find.text('Đơn hàng DH-x · Trả góp 6 kỳ'), findsNWidgets(2));
+      expect(find.text('1.691.666 đ'), findsOneWidget);
+      expect(textOf(tester, 'debt_entry_interest'), 'Tiền hàng 1.666.666 đ, lãi trả trễ 25.000 đ');
+      expect(textOf(tester, 'debt_entry_upcoming'),
+          'Đến hạn bạn trả 1.716.666 đ, gồm 50.000 đ lãi chưa tới ngày tính.');
+    });
+
     testWidgets('khoản được giảm (trả hàng, giảm nợ): hiện số đã giảm', (tester) async {
       await open(tester, '/debt/list',
           setup: (h) => seed(h, [entryOf('a', status: 'PARTIALLY_PAID', paid: 500000, reduced: 300000), entryOf('b')]));
@@ -346,6 +365,95 @@ void main() {
       expect(find.text('Trừ giá trị hàng bạn đổi lại'), findsOneWidget);
       expect(find.text('−43.000 đ'), findsOneWidget);
       expect(find.textContaining('hàng bạn nhận khi đổi hàng'), findsOneWidget);
+    });
+
+    testWidgets('một kỳ trả góp: cách trả, tiền hàng, lãi, lãi trễ, số phải trả khi tới hạn; không có xin gia hạn',
+        (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = DebtEntryDetail.fromJson(entryDetailJson('a',
+            original: 1666666,
+            outstanding: 1741666,
+            overdue: true,
+            overdueDays: 30,
+            interest: {
+              'planType': 'INSTALLMENTS',
+              'installmentNumber': 2,
+              'installmentCount': 6,
+              'interestAmount': 50000,
+              'overdueInterestAmount': 25000,
+              'upcomingInterest': 0,
+            },
+            extraTransactions: [
+              for (final (type, amount) in [('INTEREST', 50000), ('OVERDUE_INTEREST', 25000)])
+                {
+                  'transactionType': type,
+                  'amountDelta': amount,
+                  'balanceAfter': 1741666,
+                  'occurredAt': '2026-10-06T02:00:00Z',
+                },
+            ]));
+        // Đơn 10 triệu, ghi nợ cả đơn thành 6 khoản: không có gì phải giải thích.
+        h.orders.paymentsByOrder['o-a'] = paymentsOf(
+            total: 10000000, paid: 1666666, items: [paymentItem('r', amount: 1666666)]);
+        h.debt.debtsByOrder['o-a'] = [
+          for (var i = 1; i <= 6; i++) entryOf('k$i', original: i == 6 ? 1666670 : 1666666),
+        ];
+      });
+      expect(find.text('Trả góp 6 kỳ · Kỳ 2/6'), findsOneWidget);
+      expect(find.text('Tiền hàng'), findsOneWidget);
+      expect(textOf(tester, 'debt_amount'), '1.741.666 đ');
+      expect(find.descendant(of: find.byKey(const Key('debt_interest')), matching: find.text('50.000 đ')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('debt_overdue_interest')), matching: find.text('25.000 đ')),
+          findsOneWidget);
+      expect(find.byKey(const Key('debt_reduced')), findsNothing, reason: 'lãi không phải phần giảm');
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+      await tester.pumpAndSettle();
+      expect(find.text('+50.000 đ'), findsOneWidget);
+      expect(find.text('Lãi trong kỳ'), findsWidgets);
+      expect(find.text('Lãi trả trễ'), findsWidgets);
+      expect(find.text('OVERDUE_INTEREST'), findsNothing);
+      expect(find.byKey(const Key('debt_request_extension')), findsNothing);
+      expect(find.text('Gia hạn khoản nợ'), findsNothing);
+      expect(find.byKey(const Key('debt_breakdown')), findsNothing);
+    });
+
+    testWidgets('trả góp có trả trước khi mua: giải thích theo tổng các kỳ', (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = DebtEntryDetail.fromJson(entryDetailJson('a', original: 500000, interest: {
+          'planType': 'INSTALLMENTS',
+          'installmentNumber': 1,
+          'installmentCount': 2,
+        }));
+        h.orders.paymentsByOrder['o-a'] = paymentsOf(
+            total: 1200000, paid: 200000, items: [paymentItem('c', method: 'CASH', amount: 200000)]);
+        h.debt.debtsByOrder['o-a'] = [
+          entryOf('a', original: 500000),
+          entryOf('b', original: 500000),
+        ];
+      });
+      await tester.scrollUntilVisible(find.byKey(const Key('debt_breakdown')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Vì sao ghi nợ 1.000.000 đ'), findsOneWidget);
+    });
+
+    testWidgets('nợ cuối vụ chưa tới ngày tính lãi: nói trước số phải trả khi đến hạn, vẫn xin gia hạn được',
+        (tester) async {
+      await open(tester, '/debt/a', setup: (h) {
+        h.debt.details['a'] = DebtEntryDetail.fromJson(entryDetailJson('a', interest: {
+          'planType': 'SEASON_END',
+          'installmentNumber': 1,
+          'installmentCount': 1,
+          'interestAmount': 0,
+          'overdueInterestAmount': 0,
+          'upcomingInterest': 60000,
+        }));
+      });
+      expect(textOf(tester, 'debt_upcoming'), contains('Đến hạn bạn trả 2.060.000 đ, gồm 60.000 đ lãi'));
+      await tester.scrollUntilVisible(find.byKey(const Key('debt_request_extension')), 200,
+          scrollable: find.byType(Scrollable).first);
     });
 
     testWidgets('trả trước một phần khi mua: nêu phần đã trả, không nói về đổi hàng', (tester) async {
@@ -719,6 +827,26 @@ void main() {
       expect(textOf(tester, 'repay_amount_text'), '2.500.000 đ');
       expect(tester.widget<ElevatedButton>(find.byKey(const Key('repay_submit'))).onPressed,
           isNotNull);
+    });
+
+    testWidgets('các kỳ của cùng một đơn: bản xem trước và danh sách chọn đều ghi số kỳ', (tester) async {
+      await open(tester, '/debt/repay', setup: (h) {
+        h.debt.account0 = accountOf(balance: 1000000, open: 2);
+        seed(h, [
+          for (var i = 1; i <= 2; i++)
+            entryOf('k$i', order: 'x', original: 500000, due: DateTime(2027, i, 16),
+                interest: DebtInterestInfo(
+                    planType: 'INSTALLMENTS', installmentNumber: i, installmentCount: 2)),
+        ]);
+      });
+      await tester.tap(find.byKey(const Key('repay_full')));
+      await tester.pumpAndSettle();
+      expect(find.text('CN-k1 · Kỳ 1/2'), findsOneWidget);
+      expect(find.text('CN-k2 · Kỳ 2/2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('repay_mode_choose')));
+      await tester.pumpAndSettle();
+      expect(find.text('DH-x · Kỳ 1/2'), findsOneWidget);
+      expect(find.text('DH-x · Kỳ 2/2'), findsOneWidget);
     });
 
     testWidgets('gõ liên tục chỉ xem trước cho giá trị cuối', (tester) async {

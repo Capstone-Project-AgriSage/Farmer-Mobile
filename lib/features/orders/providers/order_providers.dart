@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/session_provider.dart';
 import '../../../core/network/api_exception.dart';
+import '../data/credit_plan.dart';
 import '../data/delivery_tracking.dart';
 import '../data/order_models.dart';
 import '../data/order_repository.dart';
@@ -28,10 +29,11 @@ final myCreditProvider = FutureProvider.autoDispose<CreditSummary?>((ref) {
   return ref.watch(creditRepositoryProvider).mine();
 });
 
-/// Hạn trả dự kiến của một đơn mua chịu đặt hôm nay (theo vụ đang nhận đơn). Lỗi = không hiện.
-final myCurrentSeasonProvider = FutureProvider.autoDispose<CurrentCropSeason>((ref) {
+/// Các cách trả cho một đơn mua ghi nợ có tổng tiền nguyên đồng này.
+final creditPlanQuoteProvider =
+    FutureProvider.autoDispose.family<CreditPlanQuote, int>((ref, amount) {
   ref.watch(sessionProvider.select((s) => s.user?.id));
-  return ref.watch(creditRepositoryProvider).currentSeason();
+  return ref.watch(creditRepositoryProvider).quotePlans(amount);
 });
 
 class OrderListState {

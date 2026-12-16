@@ -116,6 +116,9 @@ abstract class AppRoutes {
   static const debtRepay = '/debt/repay';
   static const debtHistory = '/debt/history';
 
+  /// Trả nợ mở chồng lên màn đặt hàng (ngoài khung thanh tab), trả xong quay lại đặt tiếp.
+  static const checkoutRepay = '/checkout-repay';
+
   // AI Doctor
   static const imageCapture = '/ai-scan/capture';
   static const diagnoseCase = '/ai-scan/case/:id';
@@ -238,6 +241,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => ResetPasswordScreen(
           initialIdentifier: state.extra is String ? state.extra as String : null,
         ),
+      ),
+
+      // Không đẩy '/debt/repay' từ màn ngoài khung thanh tab: go_router sẽ dựng khung hai lần và crash.
+      GoRoute(
+        path: AppRoutes.checkoutRepay,
+        builder: (_, __) => const DebtRepayScreen(),
       ),
 
       // ── Main shell with Bottom Navigation ────────────────────

@@ -3,6 +3,7 @@ import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/paged_result.dart';
 import 'package:farmer_mobile/features/debt/data/debt_models.dart';
 import 'package:farmer_mobile/features/debt/data/debt_repository.dart';
+import 'package:farmer_mobile/features/orders/data/credit_plan.dart';
 
 DebtAccount accountOf({
   double balance = 3000000,
@@ -28,15 +29,18 @@ DebtEntrySummary entryOf(
   bool overdue = false,
   int overdueDays = 0,
   double? reduced,
+  DebtInterestInfo interest = const DebtInterestInfo(),
+  String? order,
 }) =>
     DebtEntrySummary(
       id: id,
       entryNumber: 'CN-$id',
-      orderNumber: 'DH-$id',
+      orderNumber: 'DH-${order ?? id}',
+      interest: interest,
       originalAmount: original,
       totalPaid: paid,
       reducedAmount: reduced,
-      outstandingAmount: outstanding ?? original - paid - (reduced ?? 0),
+      outstandingAmount: outstanding ?? original + interest.charged - paid - (reduced ?? 0),
       dueDate: due ?? DateTime(2026, 10, 30),
       isOverdue: overdue,
       overdueDays: overdueDays,
@@ -52,6 +56,9 @@ Map<String, dynamic> entryDetailJson(
   bool overdue = false,
   int overdueDays = 0,
   bool withOrder = true,
+  Map<String, dynamic>? interest,
+  double? outstanding,
+  List<Map<String, dynamic>> extraTransactions = const [],
   List<Map<String, dynamic>> actions = const [],
   List<Map<String, dynamic>> payments = const [],
 }) =>
@@ -63,7 +70,8 @@ Map<String, dynamic> entryDetailJson(
       'orderNumber': 'DH-$id',
       'originalAmount': original,
       'totalPaid': paid,
-      'outstandingAmount': original - paid,
+      'outstandingAmount': outstanding ?? original - paid,
+      if (interest != null) 'interest': interest,
       'dueDate': '2026-10-30',
       'isOverdue': overdue,
       'overdueDays': overdueDays,
@@ -101,6 +109,7 @@ Map<String, dynamic> entryDetailJson(
             'occurredAt': '2026-10-05T02:00:00Z',
             'note': null,
           },
+        ...extraTransactions,
       ],
       'payments': payments,
     };
@@ -140,6 +149,9 @@ class FakeDebtRepository extends DebtRepository {
   final List<String> calls = [];
   DebtAccount? account0 = accountOf();
   List<DebtEntrySummary> entries0 = [];
+
+  /// Các khoản nợ của từng đơn (lọc theo `orderId`).
+  Map<String, List<DebtEntrySummary>> debtsByOrder = {};
   Map<String, DebtEntryDetail> details = {};
   List<DebtPayment> repayments0 = [];
 
@@ -168,7 +180,15 @@ class FakeDebtRepository extends DebtRepository {
     int page = 1,
     int size = DebtRepository.pageSize,
     String? status,
+    String? orderId,
   }) async {
+    if (orderId != null) {
+      calls.add('orderDebts:$orderId');
+      if (entriesError != null) throw entriesError!;
+      final items = debtsByOrder[orderId] ?? const <DebtEntrySummary>[];
+      return PagedResult(
+          items: items, page: 1, pageSize: size, totalCount: items.length, totalPages: 1);
+    }
     calls.add('entries');
     entryCalls.add((page: page, status: status));
     await entriesGate;

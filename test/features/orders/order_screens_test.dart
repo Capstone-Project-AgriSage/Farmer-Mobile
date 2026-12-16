@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:farmer_mobile/features/orders/data/credit_plan.dart';
+
 import '../../helpers/app_harness.dart';
+import '../../helpers/debt_fakes.dart';
 import '../../helpers/order_fakes.dart';
 
 const _net = ApiException(
@@ -268,6 +271,120 @@ void main() {
       expect(find.byKey(const Key('order_pay')), findsNothing);
       expect(find.textContaining('trả nợ ở mục Công nợ'), findsOneWidget);
       expect(find.text('Mua ghi nợ · 30 ngày'), findsOneWidget);
+    });
+
+    testWidgets('đơn ghi nợ chưa nhận hàng: hiện cách trả và lịch dự kiến', (tester) async {
+      final h = await open(tester, '/orders/o1', setup: (h) => seedOrder(h,
+          orderOf(id: 'o1', settlement: 'CREDIT', creditTermDays: 30, creditPlan: {
+            'plan': 'INSTALLMENTS',
+            'installments': 6,
+            'payments': sixPayments,
+          })));
+      await tester.scrollUntilVisible(find.byKey(const Key('schedule_total')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Trả góp 6 kỳ'), findsOneWidget);
+      expect(find.text('Kỳ 6: 16/06/2027'), findsOneWidget);
+      expect(find.text('1.599.000 đ'), findsOneWidget);
+      expect(find.textContaining('Lịch dự kiến'), findsOneWidget);
+      expect(find.text('Mua ghi nợ · 30 ngày'), findsNothing);
+      expect(find.byKey(const Key('pay_remaining')), findsNothing, reason: 'số phải trả nằm ở lịch');
+      expect(h.debt.calls.where((c) => c.startsWith('orderDebts')), isEmpty);
+    });
+
+    testWidgets('đơn ghi nợ đã nhận hàng: lịch là các khoản nợ thật, có kỳ đã trả và kỳ trễ', (tester) async {
+      DebtInterestInfo part(int n, {double interest = 0, double late = 0, double upcoming = 0}) =>
+          DebtInterestInfo(
+              planType: 'INSTALLMENTS',
+              installmentNumber: n,
+              installmentCount: 3,
+              interestAmount: interest,
+              overdueInterestAmount: late,
+              upcomingInterest: upcoming);
+      await open(tester, '/orders/o1', setup: (h) {
+        seedOrder(h, orderOf(id: 'o1', status: 'COMPLETED', settlement: 'CREDIT', creditPlan: {
+          'plan': 'INSTALLMENTS',
+          'installments': 6,
+          'payments': const [],
+        }));
+        h.debt.debtsByOrder['o1'] = [
+          entryOf('k3', original: 520000, due: DateTime(2027, 3, 16), interest: part(3, upcoming: 7800)),
+          entryOf('k1', status: 'PAID', original: 520000, paid: 520000, due: DateTime(2027, 1, 16), interest: part(1)),
+          entryOf('k2', original: 520000, due: DateTime(2027, 2, 16), overdue: true, overdueDays: 30,
+              interest: part(2, interest: 7800, late: 7800)),
+        ];
+      });
+      await tester.scrollUntilVisible(find.byKey(const Key('order_open_debt')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Trả góp 3 kỳ'), findsOneWidget, reason: 'nhận ít hơn nên số kỳ đã giảm');
+      expect(find.text('Đã trả xong'), findsOneWidget);
+      expect(find.text('Quá hạn 30 ngày'), findsOneWidget);
+      expect(find.text('Tiền hàng 520.000 đ, lãi 15.600 đ'), findsOneWidget);
+      expect(find.text('Tiền hàng 520.000 đ, lãi 7.800 đ'), findsOneWidget);
+      expect(find.text('1.583.400 đ'), findsOneWidget);
+      expect(
+          tester.getTopLeft(find.byKey(const Key('schedule_1'))).dy <
+              tester.getTopLeft(find.byKey(const Key('schedule_3'))).dy,
+          isTrue);
+      await tester.tap(find.byKey(const Key('order_open_debt')));
+      await tester.pumpAndSettle();
+      expect(find.text('Danh sách công nợ'), findsOneWidget, reason: 'nhiều kỳ thì mở danh sách');
+    });
+
+    testWidgets('trả hàng đơn trả góp: kỳ bị trừ không ghi "đã trả", tổng chỉ còn phần phải trả', (tester) async {
+      DebtInterestInfo part(int n, double upcoming) => DebtInterestInfo(
+          planType: 'INSTALLMENTS', installmentNumber: n, installmentCount: 2, upcomingInterest: upcoming);
+      await open(tester, '/orders/o1', setup: (h) {
+        seedOrder(h, orderOf(id: 'o1', status: 'COMPLETED', settlement: 'CREDIT', creditPlan: {
+          'plan': 'INSTALLMENTS',
+          'installments': 2,
+          'payments': const [],
+        }));
+        h.debt.debtsByOrder['o1'] = [
+          entryOf('k1', status: 'PAID', original: 500000, reduced: 500000, outstanding: 0, interest: part(1, 0)),
+          entryOf('k2', status: 'PARTIALLY_PAID', original: 500000, reduced: 200000, interest: part(2, 3000)),
+        ];
+      });
+      await tester.scrollUntilVisible(find.byKey(const Key('schedule_total')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Đã trừ 500.000 đ (trả hàng, giảm nợ), Không phải trả nữa'), findsOneWidget);
+      expect(find.text('Đã trừ 200.000 đ (trả hàng, giảm nợ)'), findsOneWidget);
+      expect(find.textContaining('Đã trả'), findsNothing);
+      expect(find.text('303.000 đ'), findsNWidgets(2), reason: 'kỳ 2 và dòng cộng');
+    });
+
+    testWidgets('đơn ghi nợ đã nhận nhưng chưa tải được nợ: Thử lại', (tester) async {
+      final h = await open(tester, '/orders/o1', setup: (h) {
+        seedOrder(h, orderOf(id: 'o1', status: 'COMPLETED', settlement: 'CREDIT', creditPlan: {
+          'plan': 'END_OF_MONTH',
+          'installments': 1,
+          'payments': const [],
+        }));
+        h.debt.entriesError = _net;
+      });
+      await tester.scrollUntilVisible(find.byKey(const Key('order_credit_plan_retry')), 200,
+          scrollable: find.byType(Scrollable).first);
+      h.debt.entriesError = null;
+      h.debt.debtsByOrder['o1'] = [
+        entryOf('k1', due: DateTime(2026, 12, 31),
+            interest: const DebtInterestInfo(planType: 'END_OF_MONTH'))
+      ];
+      await tester.tap(find.byKey(const Key('order_credit_plan_retry')));
+      await tester.pumpAndSettle();
+      expect(find.text('31/12/2026'), findsOneWidget);
+      expect(find.text('Không lãi'), findsOneWidget);
+    });
+
+    testWidgets('đơn ghi nợ đã huỷ: không hiện lịch trả', (tester) async {
+      await open(tester, '/orders/o1', setup: (h) => seedOrder(h,
+          orderOf(id: 'o1', status: 'CANCELLED', settlement: 'CREDIT', creditPlan: {
+            'plan': 'INSTALLMENTS',
+            'installments': 6,
+            'payments': sixPayments,
+          })));
+      await tester.scrollUntilVisible(find.byKey(const Key('order_credit_plan')), 200,
+          scrollable: find.byType(Scrollable).first);
+      expect(find.text('Đơn đã huỷ nên không ghi nợ.'), findsOneWidget);
+      expect(find.byKey(const Key('schedule_1')), findsNothing);
     });
 
     testWidgets('đơn đã huỷ: lý do, không có nút nào; ghi chú hiện', (tester) async {

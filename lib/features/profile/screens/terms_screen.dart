@@ -32,7 +32,7 @@ class TermsScreen extends StatelessWidget {
             ),
             _buildSection(
               '3. Công nợ và Thanh toán',
-              'Bạn chỉ mua ghi nợ được khi cửa hàng đã cấp hạn mức tín dụng cho bạn. Số nợ, hạn trả và các khoản thanh toán do cửa hàng và hệ thống ghi nhận; nếu thấy sai lệch, bạn có thể khiếu nại ngay trong ứng dụng. AgriSage chỉ đóng vai trò ghi nhận và nhắc nhở, không tự tính lãi, phí hay tiền phạt. Tiền đã trả qua payOS không tự hoàn: khi cần, cửa hàng hoàn trực tiếp cho bạn.',
+              'Bạn chỉ mua ghi nợ được khi cửa hàng đã cấp hạn mức tín dụng cho bạn. Số nợ, hạn trả và các khoản thanh toán do cửa hàng và hệ thống ghi nhận; nếu thấy sai lệch, bạn có thể khiếu nại ngay trong ứng dụng. Khi đặt đơn ghi nợ, bạn chọn trả cuối tháng, trả góp hằng tháng hoặc trả cuối vụ, xem lịch trả rồi mới đồng ý. Trả cuối tháng đúng hạn thì không lãi. Trả góp và trả cuối vụ được miễn lãi ít nhất tháng đầu; mức lãi và tiền lãi từng kỳ hiện rõ trước khi bạn đồng ý. Trả trễ thì phần trễ chịu lãi theo số ngày trễ và bạn chưa mua ghi nợ tiếp được cho tới khi trả xong phần đó. Không có phí hay tiền phạt nào khác. Đơn ghi nợ chỉ giao một lần; phần bạn không nhận sẽ huỷ. Tiền đã trả qua payOS không tự hoàn: khi cần, cửa hàng hoàn trực tiếp cho bạn.',
             ),
             _buildSection(
               '4. Đổi trả',
@@ -45,7 +45,7 @@ class TermsScreen extends StatelessWidget {
             const SizedBox(height: 24),
             Center(
               child: Text(
-                'Cập nhật lần cuối: 03/12/2026. Bản đầy đủ: web AgriSage, mục "Chính sách & điều khoản".',
+                'Cập nhật lần cuối: 16/12/2026. Bản đầy đủ: web AgriSage, mục "Chính sách & điều khoản".',
                 textAlign: TextAlign.center,
                 style: AppTextStyles.caption.copyWith(color: AppColors.textMuted),
               ),

@@ -11,9 +11,11 @@ import '../../../router/app_router.dart';
 import '../../../shared/widgets/empty_data_widget.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../auth/widgets/auth_widgets.dart';
+import '../../orders/data/credit_plan.dart';
 import '../../orders/data/order_models.dart';
 import '../../orders/data/order_repository.dart';
 import '../../orders/providers/order_providers.dart';
+import '../../orders/widgets/credit_plan_picker.dart';
 import '../../orders/widgets/order_widgets.dart';
 import '../../profile/providers/profile_providers.dart';
 import '../../profile/screens/address_form_screen.dart';
@@ -42,6 +44,10 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
   /// không phải lựa chọn của nông dân khi đặt online.
   static const _fulfillment = FulfillmentType.delivery;
   String _settlement = SettlementType.full;
+
+  /// Cách trả đang chọn cho đơn ghi nợ và tổng tiền lúc chọn: tổng khác thì lịch trả khác, phải chọn lại.
+  CreditPlanChoice? _plan;
+  int? _planAmount;
 
   /// null = dùng địa chỉ mặc định.
   String? _addressId;
@@ -100,7 +106,8 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
   }
 
   /// Lý do không mua ghi nợ được (null = được).
-  String? _creditBlocker(AsyncValue<CreditSummary?> credit, double total) {
+  String? _creditBlocker(
+      AsyncValue<CreditSummary?> credit, CreditPlanQuote? quote, double total) {
     if (credit.isLoading) return 'Đang kiểm tra hạn mức...';
     if (credit.hasError) return 'Không kiểm tra được hạn mức. Kéo xuống để thử lại.';
     final c = credit.valueOrNull;
@@ -109,23 +116,12 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     if (c.availableCredit < total) {
       return 'Hạn mức còn lại ${formatVnd(c.availableCredit)} không đủ cho đơn này.';
     }
-    return null;
-  }
-
-  /// Hạn mức còn lại và hạn trả. Có hạn trả dự kiến theo vụ thì hiện ngày (như bản web);
-  /// chưa tải được thì quay về số ngày kỳ hạn.
-  static String _creditTerms(CreditSummary c, CurrentCropSeason? season) {
-    final limit = 'Hạn mức còn lại ${formatVnd(c.availableCredit)}';
-    final due = season?.expectedDueDate;
-    if (due != null) {
-      final name = season!.name?.trim() ?? '';
-      final rule = season.ruleLabel;
-      return '$limit · hạn trả dự kiến ${formatDate(due)}'
-          '${name.isEmpty ? '' : ' ($name)'}.'
-          '\nĐây là hạn dự kiến${rule == null ? '' : ', $rule'}; hạn thật được tính khi cửa hàng giao hàng.';
+    if (quote != null && !quote.eligible) {
+      return quote.reasonCode == CreditPlanQuote.overdueDebt
+          ? 'Bạn đang có ${formatVnd(quote.overdueAmount)} nợ quá hạn. Trả xong phần này thì mua ghi nợ tiếp được.'
+          : 'Hiện chưa mua ghi nợ được cho đơn này. Vui lòng liên hệ cửa hàng.';
     }
-    final term = c.paymentTermDays;
-    return '$limit${term == null ? '' : ' · trả trong $term ngày'}.';
+    return null;
   }
 
   Future<void> _pickAddress(List<Address> list) async {
@@ -149,13 +145,29 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
 
   /// Hình thức thanh toán thực tế: đang chọn ghi nợ mà hạn mức không còn đủ
   /// thì quay về "Trả ngay".
-  String _resolveSettlement(AsyncValue<CreditSummary?> credit, double total) =>
-      (_settlement == SettlementType.credit &&
-              _creditBlocker(credit, total) != null)
+  String _resolveSettlement(String? creditBlocker) =>
+      (_settlement == SettlementType.credit && creditBlocker != null)
           ? SettlementType.full
           : _settlement;
 
-  Future<void> _submit(Cart cart, Address? address) async {
+  /// Còn thiếu gì để đặt đơn ghi nợ; null = đủ.
+  String? _planHint(CreditPlanChoice? plan) => plan == null
+      ? 'Chọn cách trả để đặt đơn mua ghi nợ.'
+      : plan.termsAccepted
+          ? null
+          : 'Đánh dấu đồng ý điều khoản mua ghi nợ để đặt đơn.';
+
+  Future<void> _openRepay(int amount) async {
+    await context.push(AppRoutes.checkoutRepay);
+    if (!mounted) return;
+    ref
+      ..invalidate(myCreditProvider)
+      ..invalidate(creditPlanQuoteProvider(amount));
+  }
+
+  /// [settlement] và [plan] là đúng những gì đang hiện trên màn khi bấm nút.
+  Future<void> _submit(
+      Cart cart, Address? address, String settlement, CreditPlanChoice? plan) async {
     if (_submitting) return;
     setState(() {
       _submitting = true;
@@ -173,10 +185,13 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
       if (fresh == null || !fresh.canCheckout || fresh.lines.length != cart.lines.length) {
         throw const ApiException(kind: ApiErrorKind.businessRule, message: 'Giỏ có sản phẩm hết hàng hoặc vượt tồn. Vui lòng quay lại giỏ để kiểm tra.');
       }
+      if (settlement == SettlementType.credit && fresh.subtotal != cart.subtotal) {
+        throw const ApiException(kind: ApiErrorKind.businessRule, message: 'Giá vừa thay đổi nên lịch trả cũng đổi. Vui lòng xem và chọn lại cách trả.');
+      }
       cart = fresh;
       final order = await ref.read(orderRepositoryProvider).checkout(
-            settlementType:
-                _resolveSettlement(ref.read(myCreditProvider), cart.subtotal),
+            settlementType: settlement,
+            creditPlan: settlement == SettlementType.credit ? plan : null,
             fulfillmentType: _fulfillment,
             addressId: address?.id,
             note: _noteCtrl.text,
@@ -214,6 +229,15 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
         return;
       }
       setState(() => _error = e.message);
+      if (settlement == SettlementType.credit &&
+          (e.fieldErrors.containsKey('creditPlan') ||
+              (e.detail ?? '').contains('Credit refused'))) {
+        // Điều khoản, vụ hoặc nợ đã khác lúc báo giá: tải bản mới và chọn lại từ đầu.
+        setState(() => _plan = null);
+        // Chỉ khi bị từ chối vì hạn mức hoặc nợ mới cần tải lại hạn mức; đổi điều khoản thì bảng giá mới là đủ.
+        if (!e.fieldErrors.containsKey('creditPlan')) ref.invalidate(myCreditProvider);
+        ref.invalidate(creditPlanQuoteProvider(cart.subtotal.round()));
+      }
       if (e.statusCode == 404) ref.invalidate(addressesProvider);
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -252,17 +276,27 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     final cartAsync = ref.watch(cartProvider).whenData((cart) => widget.cartItemIds == null ? cart : cart.selected(widget.cartItemIds!));
     final addresses = ref.watch(addressesProvider);
     final credit = ref.watch(myCreditProvider);
-    final season = ref.watch(myCurrentSeasonProvider).valueOrNull;
     final cart = cartAsync.valueOrNull;
 
     final address = _selectedAddress(addresses.valueOrNull ?? const []);
     final total = cart?.subtotal ?? 0;
-    final creditBlocker = _creditBlocker(credit, total);
-    final settlement = _resolveSettlement(credit, total);
+    final amount = total.round();
+    final quote = amount > 0 && _creditBlocker(credit, null, total) == null
+        ? ref.watch(creditPlanQuoteProvider(amount))
+        : null;
+    final terms = quote?.valueOrNull;
+    final creditBlocker = _creditBlocker(credit, terms, total);
+    final settlement = _resolveSettlement(creditBlocker);
+    final buyingOnCredit = settlement == SettlementType.credit;
+    final plan = terms != null && _planAmount == amount && _plan?.optionIn(terms) != null
+        ? _plan
+        : null;
+    final planHint = buyingOnCredit ? _planHint(plan) : null;
     final canSubmit = cart != null &&
         cart.canCheckout &&
         address != null &&
         _agreed &&
+        planHint == null &&
         !_submitting;
 
     return Scaffold(
@@ -293,7 +327,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
             : RefreshIndicator(
                 onRefresh: () async {
                   ref.invalidate(myCreditProvider);
-                  ref.invalidate(myCurrentSeasonProvider);
+                  ref.invalidate(creditPlanQuoteProvider);
                   ref.invalidate(addressesProvider);
                   await ref.read(cartProvider.notifier).refresh();
                 },
@@ -437,10 +471,60 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                             enabled: creditBlocker == null,
                             title: 'Mua ghi nợ',
                             subtitle: creditBlocker ??
-                                _creditTerms(credit.valueOrNull!, season),
+                                'Nhận hàng trước, trả sau: cuối tháng, trả góp hằng tháng hoặc cuối vụ. '
+                                    'Hạn mức còn lại ${formatVnd(credit.valueOrNull!.availableCredit)}.',
                             onTap: () => setState(
                                 () => _settlement = SettlementType.credit),
                           ),
+                          if (terms != null &&
+                              !terms.eligible &&
+                              terms.reasonCode == CreditPlanQuote.overdueDebt)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                key: const Key('credit_pay_overdue'),
+                                onPressed: () => _openRepay(amount),
+                                child: const Text('Trả nợ quá hạn'),
+                              ),
+                            ),
+                          if (buyingOnCredit) ...[
+                            const SizedBox(height: 16),
+                            quote!.when(
+                              skipLoadingOnRefresh: false,
+                              loading: () => const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: Center(
+                                    child: SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(strokeWidth: 2))),
+                              ),
+                              error: (_, __) => Row(
+                                children: [
+                                  Expanded(
+                                    child: Text('Chưa tải được các cách trả.',
+                                        style: AppTextStyles.bodySmall
+                                            .copyWith(color: AppColors.statusError)),
+                                  ),
+                                  TextButton(
+                                    key: const Key('credit_plans_retry'),
+                                    onPressed: () =>
+                                        ref.invalidate(creditPlanQuoteProvider(amount)),
+                                    child: const Text('Thử lại'),
+                                  ),
+                                ],
+                              ),
+                              data: (q) => CreditPlanPicker(
+                                quote: q,
+                                choice: plan,
+                                onChanged: (c) => setState(() {
+                                  _plan = c;
+                                  _planAmount = amount;
+                                  _error = '';
+                                }),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -522,7 +606,22 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
               ),
               child: SafeArea(
                 top: false,
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (planHint != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(planHint,
+                              key: const Key('credit_plan_hint'),
+                              style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.primaryDark,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                    Row(
                   children: [
                     Expanded(
                       child: Column(
@@ -547,7 +646,7 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                     ElevatedButton(
                       key: const Key('checkout_submit'),
                       onPressed:
-                          canSubmit ? () => _submit(cart, address) : null,
+                          canSubmit ? () => _submit(cart, address, settlement, plan) : null,
                       style: ElevatedButton.styleFrom(
                         minimumSize: const Size(0, 52),
                         padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -562,6 +661,8 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
                                   strokeWidth: 2, color: Colors.white))
                           : const Text('Đặt hàng'),
                     ),
+                  ],
+                ),
                   ],
                 ),
               ),

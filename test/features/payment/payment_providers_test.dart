@@ -1,4 +1,5 @@
 import 'package:farmer_mobile/core/network/api_exception.dart';
+import 'package:farmer_mobile/features/orders/providers/order_providers.dart';
 import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/debt/data/debt_repository.dart';
 import 'package:farmer_mobile/features/orders/data/order_repository.dart';
@@ -42,15 +43,18 @@ void main() {
   late FakePaymentRepository repo;
   late MemoryKeyValueStore store;
   late ProviderContainer container;
+  late FakeCreditRepository credit;
 
   void boot({String? userId = 'u1'}) {
     repo = FakePaymentRepository();
+    credit = FakeCreditRepository();
     store = MemoryKeyValueStore();
     container = ProviderContainer(overrides: [
       paymentRepositoryProvider.overrideWithValue(repo),
       // Thanh toán xong làm mới đơn/công nợ: dùng bản giả để không gọi mạng thật.
       orderRepositoryProvider.overrideWithValue(FakeOrderRepository()),
       debtRepositoryProvider.overrideWithValue(FakeDebtRepository()),
+      creditRepositoryProvider.overrideWithValue(credit),
       sessionUserIdProvider.overrideWithValue(userId),
       ...paymentTestOverrides(store),
     ]);
@@ -69,6 +73,23 @@ void main() {
   }
 
   group('PaymentResultController', () {
+    test('trả xong thì hạn mức còn lại được hỏi lại server', () async {
+      boot();
+      credit.credit = creditOf(available: 1000000);
+      // Tab Công nợ đang giữ hạn mức trên màn hình.
+      container.listen(myCreditProvider, (_, __) {});
+      await _settle();
+      expect(container.read(myCreditProvider).value?.availableCredit, 1000000);
+      credit.credit = creditOf(available: 3000000);
+      repo.statuses.add('PAID');
+
+      await openResult(PaymentResultArgs(
+          pendingPayment(orderId: null, context: PaymentContext.debtRepayment), PaymentHint.returned));
+      await _settle();
+
+      expect(container.read(myCreditProvider).value?.availableCredit, 3000000);
+    });
+
     test('server báo PAID: thành công và quên khoản dở', () async {
       boot();
       repo.statuses.add('PAID');

@@ -75,7 +75,10 @@ class DebtEntryCard extends StatelessWidget {
         : entry.isClosed
             ? (AppColors.debtPaid, AppColors.surfaceSecondary)
             : (AppColors.primary, AppColors.primaryLight);
-    final partial = !entry.isClosed && entry.totalPaid > 0 && entry.originalAmount > 0;
+    final partial = !entry.isClosed && entry.totalPaid > 0 && entry.chargedAmount > 0;
+    final installment = entry.interest.installmentText;
+    final plan = entry.interest.planLabel;
+    final upcoming = entry.interest.upcomingInterest;
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -125,7 +128,8 @@ class DebtEntryCard extends StatelessWidget {
                               style: AppTextStyles.labelLarge),
                           if (entry.orderNumber != null) ...[
                             const SizedBox(height: 2),
-                            Text('Đơn hàng ${entry.orderNumber}',
+                            Text(
+                                'Đơn hàng ${entry.orderNumber}${plan == null ? '' : ' · $plan'}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.bodySmall
@@ -143,6 +147,12 @@ class DebtEntryCard extends StatelessWidget {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (installment != null)
+                      StatusChip(
+                          key: const Key('debt_entry_installment'),
+                          text: installment,
+                          fg: AppColors.primaryDark,
+                          bg: AppColors.primaryLight),
                     DebtStatusBadge(entry.status),
                     if (overdue) OverdueBadge(entry.overdueDays),
                   ],
@@ -181,7 +191,7 @@ class DebtEntryCard extends StatelessWidget {
                             alignment: Alignment.centerRight,
                             child: Text(
                               formatVnd(
-                                  entry.isClosed ? entry.originalAmount : entry.outstandingAmount),
+                                  entry.isClosed ? entry.chargedAmount : entry.outstandingAmount),
                               style: AppTextStyles.h4.copyWith(
                                   color: entry.isClosed
                                       ? AppColors.textPrimary
@@ -193,11 +203,31 @@ class DebtEntryCard extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (!entry.isClosed && entry.interest.charged > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                      [
+                        'Tiền hàng ${formatVnd(entry.originalAmount)}',
+                        if (entry.interest.interestAmount > 0)
+                          'lãi trong kỳ ${formatVnd(entry.interest.interestAmount)}',
+                        if (entry.interest.overdueInterestAmount > 0)
+                          'lãi trả trễ ${formatVnd(entry.interest.overdueInterestAmount)}',
+                      ].join(', '),
+                      key: const Key('debt_entry_interest'),
+                      style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                ],
+                if (!entry.isClosed && upcoming > 0) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                      'Đến hạn bạn trả ${formatVnd(entry.outstandingAmount + upcoming)}, gồm ${formatVnd(upcoming)} lãi chưa tới ngày tính.',
+                      key: const Key('debt_entry_upcoming'),
+                      style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                ],
                 if (partial) ...[
                   const SizedBox(height: 12),
                   DebtProgressBar(
                     key: const Key('debt_entry_progress'),
-                    value: entry.totalPaid / entry.originalAmount,
+                    value: entry.totalPaid / entry.chargedAmount,
                     height: 6,
                   ),
                   const SizedBox(height: 6),

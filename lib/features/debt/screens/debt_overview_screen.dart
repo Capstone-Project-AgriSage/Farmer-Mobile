@@ -160,8 +160,6 @@ class _CreditCard extends StatelessWidget {
                     runSpacing: 6,
                     children: [
                       _pill('Hạn mức tín dụng', icon: Icons.account_balance_wallet_outlined),
-                      if (credit.paymentTermDays != null)
-                        _pill('Kỳ hạn ${credit.paymentTermDays} ngày'),
                       if (!credit.isActive) _pill('Hạn mức đang tạm khoá', warn: true),
                     ],
                   ),
@@ -315,7 +313,7 @@ class _DebtSummaryCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Bạn có ${formatVnd(account.overdueAmount)} đã quá hạn. '
-                      'Vui lòng thanh toán sớm để tránh ảnh hưởng việc mua ghi nợ.',
+                      'Trả sớm để đỡ lãi trả trễ, trả một phần cũng được. Trả xong phần này mới mua ghi nợ tiếp được.',
                       style: AppTextStyles.bodySmall.copyWith(color: AppColors.debtOverdue),
                     ),
                   ),
