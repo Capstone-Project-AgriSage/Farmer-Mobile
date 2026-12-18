@@ -37,8 +37,12 @@ class CreditPlanPicker extends StatelessWidget {
       return 'Chia ${options.map((o) => o.installments).join(', ')} kỳ, mỗi tháng trả một kỳ.';
     }
     final o = options.first;
-    final season = o.seasonName == null ? '' : ' (${o.seasonName})';
-    final day = o.payments.isEmpty ? '' : ', ngày ${formatDate(o.payments.first.dueDate)}$season';
+    if (plan == CreditPlanType.seasonEnd) {
+      final season = o.seasonName == null ? '' : ' (${o.seasonName})';
+      final day = o.payments.isEmpty ? '' : ', hạn chót ngày ${formatDate(o.payments.first.dueDate)}$season';
+      return 'Trả dần lúc nào cũng được$day. Trả đủ vào hạn chót thì ${_interest(o)}.';
+    }
+    final day = o.payments.isEmpty ? '' : ', ngày ${formatDate(o.payments.first.dueDate)}';
     return 'Một lần$day, ${_interest(o)}.';
   }
 
@@ -91,11 +95,18 @@ class CreditPlanPicker extends StatelessWidget {
       else ...[
         '$free không tính lãi. Các tháng sau lãi ${formatRate(quote.monthlyInterestRate)} một tháng trên tiền hàng còn nợ'
             '${plan == CreditPlanType.installments ? ', cộng lại rồi chia đều cho các tháng tính lãi.' : '.'}',
-        'Trả hết sớm thì không mất lãi của các tháng chưa tới.',
+        'Lãi tính theo tháng: tháng nào đã bắt đầu thì tính trọn tháng đó.',
+        if (plan == CreditPlanType.seasonEnd)
+          'Bạn trả dần lúc nào cũng được, mỗi lần bao nhiêu cũng được, miễn trả đủ trước hạn chót. '
+              'Trả bớt sớm thì các tháng sau ít lãi hơn.'
+        else
+          'Trả hết sớm thì không mất lãi của các tháng chưa tới.',
       ],
       'Trả trễ thì phần trễ chịu lãi ${formatRate(quote.overdueMonthlyRate)} một tháng, tính theo số ngày trễ. '
-          'Bạn trả xong phần trễ mới mua ghi nợ tiếp được.',
+          '${quote.overdueCreditBlockDays > 0 ? 'Trễ quá ${quote.overdueCreditBlockDays} ngày thì bạn' : 'Bạn'} '
+          'trả xong phần trễ mới mua ghi nợ tiếp được.',
       'Đơn mua ghi nợ chỉ giao một lần. Bạn nhận bao nhiêu thì ghi nợ bấy nhiêu, phần không nhận sẽ huỷ.',
+      'Trả lại hàng chỉ giảm tiền hàng; tiền lãi đã tính trước đó không hoàn lại.',
     ];
   }
 

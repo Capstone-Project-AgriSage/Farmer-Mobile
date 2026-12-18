@@ -469,6 +469,31 @@ class AllocationPreview {
       );
 }
 
+/// Trả bớt một khoản nợ hôm nay: bao nhiêu vào lãi, bao nhiêu vào tiền hàng,
+/// và tiền lãi các tháng sau giảm được bao nhiêu (`/api/me/debt-entries/{id}/prepay-preview`).
+class DebtPrepayPreview {
+  const DebtPrepayPreview({
+    required this.amount,
+    required this.toInterest,
+    required this.toPrincipal,
+    required this.interestSaved,
+  });
+
+  final double amount;
+  final double toInterest;
+  final double toPrincipal;
+
+  /// Lãi các tháng chưa bắt đầu không còn phải trả nhờ khoản trả này.
+  final double interestSaved;
+
+  factory DebtPrepayPreview.fromJson(Map<String, dynamic> json) => DebtPrepayPreview(
+        amount: asDoubleOr0(json['amount']),
+        toInterest: asDoubleOr0(json['toInterest']),
+        toPrincipal: asDoubleOr0(json['toPrincipal']),
+        interestSaved: asDoubleOr0(json['interestSaved']),
+      );
+}
+
 /// Một lần trả nợ trong lịch sử (`PaymentListItem` có ngữ cảnh DEBT_REPAYMENT).
 class DebtPayment {
   const DebtPayment({
