@@ -1092,6 +1092,30 @@ void main() {
         expect(find.byKey(const Key('choose_entry_a')), findsOneWidget);
       });
 
+      testWidgets('trả bớt khoản trả cuối vụ: hiện số lãi bớt được; khoản trả cuối tháng thì không hỏi', (tester) async {
+        final h = await open(tester, '/debt/repay', setup: (h) {
+          h.debt.account0 = accountOf(balance: 3000000);
+          seed(h, [
+            entryOf('season', original: 2000000, due: DateTime(2027, 2, 5),
+                interest: const DebtInterestInfo(planType: CreditPlanType.seasonEnd)),
+            entryOf('month', original: 1000000, due: DateTime(2026, 12, 31),
+                interest: const DebtInterestInfo(planType: CreditPlanType.endOfMonth)),
+          ]);
+        });
+        await tester.tap(find.byKey(const Key('repay_mode_choose')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byKey(const Key('choose_amount_season')), '500000');
+        await tester.enterText(find.byKey(const Key('choose_amount_month')), '500000');
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+
+        expect(h.debt.prepays, [(id: 'season', amount: 500000)]);
+        expect(find.byKey(const Key('prepay_saving_season')), findsOneWidget);
+        expect(find.textContaining('bớt được khoảng 5.000 đ', findRichText: true), findsOneWidget);
+        expect(find.byKey(const Key('prepay_saving_month')), findsNothing);
+      });
+
       testWidgets('tạo link lỗi: báo lỗi, ở lại màn', (tester) async {
         final h = await choose(tester);
         h.payments.createError = const ApiException(

@@ -11,6 +11,7 @@ import '../../../core/utils/money.dart';
 import '../../../shared/widgets/empty_data_widget.dart';
 import '../../../shared/widgets/error_retry_widget.dart';
 import '../../../shared/widgets/shimmer_loading_widget.dart';
+import '../../orders/data/credit_plan.dart';
 import '../../orders/data/order_models.dart';
 import '../../orders/widgets/order_widgets.dart';
 import '../data/debt_models.dart';
@@ -655,7 +656,48 @@ class _ChoiceTile extends StatelessWidget {
               ),
             ],
           ),
+          if (row.amount > 0 && row.problem == null) _PrepaySaving(entry: e, amount: row.amount),
         ],
+      ),
+    );
+  }
+}
+
+/// "Trả bớt": với nợ trả cuối vụ hoặc trả góp, trả sớm một phần thì các tháng sau bớt lãi.
+class _PrepaySaving extends ConsumerWidget {
+  const _PrepaySaving({required this.entry, required this.amount});
+
+  final DebtEntrySummary entry;
+  final int amount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plan = entry.interest.planType;
+    if (plan != CreditPlanType.seasonEnd && plan != CreditPlanType.installments) {
+      return const SizedBox.shrink();
+    }
+    final p = ref.watch(prepayPreviewProvider((entryId: entry.id, amount: amount))).valueOrNull;
+    if (p == null) return const SizedBox.shrink();
+    final style = AppTextStyles.caption.copyWith(color: AppColors.textSecondary, height: 1.4);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text.rich(
+        key: Key('prepay_saving_${entry.id}'),
+        TextSpan(style: style, children: [
+          if (p.toInterest > 0)
+            TextSpan(
+                text: '${formatVnd(p.toInterest)} trả lãi đã tính, '
+                    '${formatVnd(p.toPrincipal)} trừ vào tiền hàng. '),
+          if (p.interestSaved > 0) ...[
+            const TextSpan(text: 'Trả hôm nay, bạn bớt được khoảng '),
+            TextSpan(
+                text: formatVnd(p.interestSaved),
+                style: style.copyWith(color: AppColors.primary, fontWeight: FontWeight.w700)),
+            const TextSpan(text: ' tiền lãi các tháng sau.'),
+          ] else
+            const TextSpan(
+                text: 'Khoản trả này không làm giảm lãi các tháng sau (lãi tính theo tháng đã bắt đầu).'),
+        ]),
       ),
     );
   }

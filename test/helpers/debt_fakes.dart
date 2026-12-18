@@ -252,6 +252,17 @@ class FakeDebtRepository extends DebtRepository {
     return updated;
   }
 
+  /// "Trả bớt": các lần hỏi (khoản, số tiền); mỗi đồng trả bớt được 1 % lãi.
+  final List<({String id, int amount})> prepays = [];
+
+  @override
+  Future<DebtPrepayPreview> prepayPreview(String id, int amount) async {
+    calls.add('prepayPreview');
+    prepays.add((id: id, amount: amount));
+    return DebtPrepayPreview(
+        amount: amount.toDouble(), toInterest: 0, toPrincipal: amount.toDouble(), interestSaved: amount / 100);
+  }
+
   @override
   Future<AllocationPreview> preview(double amount) async {
     calls.add('preview');

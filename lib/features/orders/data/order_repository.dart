@@ -23,7 +23,8 @@ ApiException mapCheckoutError(ApiException e) {
           ? 'Cửa hàng vừa đổi điều khoản mua ghi nợ. Bạn xem lại lịch trả rồi đồng ý lại.'
           : 'Cách trả bạn chọn không còn áp dụng được cho đơn này. Vui lòng chọn lại cách trả.';
     } else if (d.contains('OVERDUE_DEBT')) {
-      msg = 'Bạn đang có khoản nợ quá hạn. Trả xong phần đó rồi mua ghi nợ tiếp, hoặc chọn trả ngay.';
+      msg = 'Bạn đang có khoản nợ quá hạn lâu. Trả xong phần đó rồi mua ghi nợ tiếp, '
+          'gọi cửa hàng để được xem xét, hoặc chọn trả ngay.';
     } else if (d.contains('INSUFFICIENT_CREDIT')) {
       msg = 'Hạn mức mua ghi nợ còn lại không đủ cho đơn này.';
     } else if (d.contains('CREDIT_DISABLED') ||

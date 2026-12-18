@@ -118,7 +118,9 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     }
     if (quote != null && !quote.eligible) {
       return quote.reasonCode == CreditPlanQuote.overdueDebt
-          ? 'Bạn đang có ${formatVnd(quote.overdueAmount)} nợ quá hạn. Trả xong phần này thì mua ghi nợ tiếp được.'
+          ? 'Bạn đang có ${formatVnd(quote.overdueAmount)} nợ quá hạn'
+              '${quote.overdueCreditBlockDays > 0 ? ' hơn ${quote.overdueCreditBlockDays} ngày' : ''}. '
+              'Trả xong phần này thì mua ghi nợ tiếp được, hoặc gọi cửa hàng để được xem xét.'
           : 'Hiện chưa mua ghi nợ được cho đơn này. Vui lòng liên hệ cửa hàng.';
     }
     return null;

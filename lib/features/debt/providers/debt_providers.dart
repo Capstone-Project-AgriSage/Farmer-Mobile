@@ -62,6 +62,16 @@ final allocationPreviewProvider = FutureProvider.autoDispose
     .family<AllocationPreview, int>(
         (ref, amount) => ref.watch(debtRepositoryProvider).preview(amount.toDouble()));
 
+/// Trả bớt một khoản nợ thì bớt được bao nhiêu lãi. Chờ người dùng ngừng gõ một chút rồi mới hỏi.
+final prepayPreviewProvider = FutureProvider.autoDispose
+    .family<DebtPrepayPreview, ({String entryId, int amount})>((ref, key) async {
+  var disposed = false;
+  ref.onDispose(() => disposed = true);
+  await Future<void>.delayed(const Duration(milliseconds: 400));
+  if (disposed) throw StateError('superseded');
+  return ref.watch(debtRepositoryProvider).prepayPreview(key.entryId, key.amount);
+});
+
 /// Làm mới mọi số liệu công nợ sau khi trả nợ / khiếu nại.
 void invalidateDebt(WidgetRef ref) {
   ref

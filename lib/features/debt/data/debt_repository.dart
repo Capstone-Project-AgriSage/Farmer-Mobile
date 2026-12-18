@@ -189,6 +189,21 @@ class DebtRepository {
         },
       );
 
+  /// Trả [amount] cho khoản nợ [id] hôm nay thì bớt được bao nhiêu tiền lãi.
+  Future<DebtPrepayPreview> prepayPreview(String id, int amount) => apiCall(
+        () async {
+          final res = await _dio.get<Map<String, dynamic>>(
+            '/api/me/debt-entries/$id/prepay-preview',
+            queryParameters: {'amount': amount},
+          );
+          return DebtPrepayPreview.fromJson(res.data!);
+        },
+        messages: {
+          404: 'Không tìm thấy khoản nợ.',
+          422: 'Số tiền không hợp lệ.',
+        },
+      );
+
   /// Lịch sử các lần trả nợ (mọi trạng thái), mới nhất trước.
   ///
   /// `/api/me/payments` trộn cả thanh toán đơn hàng và không lọc được theo loại

@@ -198,7 +198,7 @@ void main() {
       expect(hint(tester), 'Chọn cách trả để đặt đơn mua ghi nợ.');
       expect(submitEnabled(tester), isFalse);
       expect(find.text('Một lần, ngày 31/12/2026, không lãi.'), findsOneWidget);
-      expect(find.text('Một lần, ngày 14/04/2027 (Đông Xuân 2026–2027), lãi 46.800 đ.'), findsOneWidget);
+      expect(find.text('Trả dần lúc nào cũng được, hạn chót ngày 14/04/2027 (Đông Xuân 2026–2027). Trả đủ vào hạn chót thì lãi 46.800 đ.'), findsOneWidget);
 
       await tapKey(tester, 'plan_INSTALLMENTS');
       expect(find.text('3 kỳ, lãi 15.600 đ'), findsOneWidget);
