@@ -164,6 +164,24 @@ ExchangeDetail completedAtHome({
         }));
 
 void main() {
+  test('Đổi tại quầy không tự cộng chênh lệch vào nợ hoặc mở payOS', () {
+    ExchangeDetail counter(double difference, double balance) =>
+        ExchangeDetail.fromJson({
+          ...exchangeJson('counter', status: 'COMPLETED', difference: difference),
+          'settlement': {'originalSettlement': 'CREDIT', 'oneTrip': false},
+          'deferredCounterSettlement': true,
+          'counterOutstanding': balance,
+        });
+    final partial = counter(40000, 15000);
+    expect(partial.counterOutstanding, 15000);
+    expect(partial.debtToAdd, 0);
+    expect(partial.remainingToPay, 0);
+    expect(partial.progressHint, contains('Chờ thanh toán'));
+    expect(counter(-60000, 60000).progressHint, contains('Chờ cửa hàng hoàn'));
+    expect(counter(-60000, 0).progressHint, contains('Đã thanh toán đủ'));
+    expect(counter(0, 0).progressHint, contains('Đổi ngang giá'));
+  });
+
   group('Gửi yêu cầu: chọn cách đổi', () {
     testWidgets('chỉ còn đổi tại nhà (2026-12-07): không có lựa chọn mang đến cửa hàng, gửi AT_HOME', (tester) async {
       final h = await open(tester, '/orders/o1/exchange');
@@ -319,6 +337,7 @@ void main() {
       expect(find.byKey(const Key('exchange_pay_card')), findsNothing);
       expect(find.byKey(const Key('exchange_pay_difference')), findsNothing);
       expect(find.textContaining('cộng vào nợ khi đổi xong'), findsOneWidget);
+      expect(find.text('Bạn trả thêm'), findsNothing);
       expect(h.payments.calls, isEmpty);
     });
 

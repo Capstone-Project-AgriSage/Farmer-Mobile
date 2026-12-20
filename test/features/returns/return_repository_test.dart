@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/dio_client.dart';
 import 'package:farmer_mobile/features/returns/data/return_models.dart';
@@ -50,7 +53,8 @@ void main() {
       expect(s.originalStockMovementItemId, 'mv0');
     });
 
-    test('chỉ còn phần lẻ (< 1 đơn vị bán) → onlyFraction, không chọn được', () async {
+    test('chỉ còn phần lẻ (< 1 đơn vị bán) → onlyFraction, không chọn được',
+        () async {
       use((o) => jsonBody(200, returnableJson(fulfilled: 50, returned: 40)));
       final i = (await repo.returnable('o1')).available.single;
       expect(i.returnable, 10);
@@ -65,13 +69,15 @@ void main() {
   });
 
   group('chia số lượng qua các lô', () {
-    ReturnSelection pick(int units, {List<int>? sources, String reason = 'DAMAGED_PRODUCT'}) {
+    ReturnSelection pick(int units,
+        {List<int>? sources, String reason = 'DAMAGED_PRODUCT'}) {
       final item = ReturnableItem.fromJson({
         'orderItemId': 'oi1',
         'productName': 'X',
         'fulfilledBaseQuantity': 100,
         'alreadyReturnedBaseQuantity': 0,
-        'returnableBaseQuantity': (sources ?? [30, 20]).fold<int>(0, (a, b) => a + b),
+        'returnableBaseQuantity':
+            (sources ?? [30, 20]).fold<int>(0, (a, b) => a + b),
         'unitPrice': 1000,
         'conversionToBase': 25,
         'sources': [
@@ -110,12 +116,18 @@ void main() {
 
     test('toJson: đúng MỘT nguồn (lô giao hàng HOẶC dòng phiếu xuất)', () {
       final a = const ReturnLineRequest(
-              orderItemId: 'i', baseQuantity: 5, reasonCode: 'OTHER', deliveryItemLotAllocationId: 'al')
+              orderItemId: 'i',
+              baseQuantity: 5,
+              reasonCode: 'OTHER',
+              deliveryItemLotAllocationId: 'al')
           .toJson();
       expect(a.containsKey('originalStockMovementItemId'), isFalse);
       expect(a['deliveryItemLotAllocationId'], 'al');
       final b = const ReturnLineRequest(
-              orderItemId: 'i', baseQuantity: 5, reasonCode: 'OTHER', originalStockMovementItemId: 'mv')
+              orderItemId: 'i',
+              baseQuantity: 5,
+              reasonCode: 'OTHER',
+              originalStockMovementItemId: 'mv')
           .toJson();
       expect(b.containsKey('deliveryItemLotAllocationId'), isFalse);
       expect(b['originalStockMovementItemId'], 'mv');
@@ -123,8 +135,10 @@ void main() {
     });
 
     test('đơn pickup: dòng chia ra dùng originalStockMovementItemId', () {
-      final item = ReturnableItem.fromJson(returnableJson(pickup: true)['items'][0] as Map<String, dynamic>);
-      final lines = ReturnLineRequest.allocate(ReturnSelection(item, 2, 'OTHER'));
+      final item = ReturnableItem.fromJson(
+          returnableJson(pickup: true)['items'][0] as Map<String, dynamic>);
+      final lines =
+          ReturnLineRequest.allocate(ReturnSelection(item, 2, 'OTHER'));
       expect(lines.map((l) => l.originalStockMovementItemId), ['mv0', 'mv1']);
       expect(lines.every((l) => l.deliveryItemLotAllocationId == null), isTrue);
     });
@@ -139,7 +153,8 @@ void main() {
 
     test('gửi đúng body, ghi chú đã trim', () async {
       use((o) => jsonBody(201, returnJson('r1')));
-      final d = await repo.create(orderId: 'o1', lines: [line], note: '  Bao bị rách  ');
+      final d = await repo.create(
+          orderId: 'o1', lines: [line], note: '  Bao bị rách  ');
 
       expect(adapter.requests.single.path, '/api/me/returns');
       expect(adapter.requests.single.method, 'POST');
@@ -161,36 +176,77 @@ void main() {
       expect(d.status, 'REQUESTED');
     });
 
+    test(
+        'ảnh lỗi rồi gửi lại, mất phản hồi tạo phiếu vẫn dùng đúng ảnh và khóa',
+        () async {
+      final tmp = await Directory.systemTemp.createTemp('proof-test');
+      addTearDown(() => tmp.delete(recursive: true));
+      final file = await File('${tmp.path}/proof.png').writeAsBytes([1, 2, 3]);
+      final photo = XFile(file.path);
+      var uploads = 0;
+      final keys = <String>[];
+      use((o) {
+        if (o.path == '/api/files/return-evidence') {
+          if (++uploads == 1) return jsonBody(503, {'status': 503});
+          return jsonBody(201, {'url': 'http://localhost/proof.png'});
+        }
+        keys.add((o.data as Map)['operationKey'] as String);
+        if (keys.length == 1) return jsonBody(503, {'status': 503});
+        return jsonBody(201, returnJson('r1'));
+      });
+      Future<ReturnDetail> send() =>
+          repo.create(orderId: 'o1', lines: [line], evidencePhoto: photo);
+      await expectLater(send(), throwsA(isA<ApiException>()));
+      expect(keys, isEmpty);
+      await expectLater(send(), throwsA(isA<ApiException>()));
+      expect((await send()).returnNumber, 'TH-r1');
+      expect(uploads, 2);
+      expect(keys, hasLength(2));
+      expect(keys.first, keys.last);
+    });
+
     test('ghi chú trống thì bỏ khỏi body', () async {
       use((o) => jsonBody(201, returnJson('r1')));
       await repo.create(orderId: 'o1', lines: [line], note: '   ');
-      expect((adapter.requests.single.data as Map).containsKey('note'), isFalse);
+      expect(
+          (adapter.requests.single.data as Map).containsKey('note'), isFalse);
     });
 
     test('vượt số lượng (422 exceeds) → thông báo', () async {
       use((o) => jsonBody(422, {
             'status': 422,
-            'detail': "The returned quantity exceeds the fulfillment source's remaining quantity."
+            'detail':
+                "The returned quantity exceeds the fulfillment source's remaining quantity."
           }));
-      expect(repo.create(orderId: 'o1', lines: [line]), failsWith('vượt quá số lượng có thể trả'));
+      expect(repo.create(orderId: 'o1', lines: [line]),
+          failsWith('vượt quá số lượng có thể trả'));
     });
 
     test('nguồn không hợp lệ (422 source) → thông báo', () async {
       use((o) => jsonBody(422, {
             'status': 422,
-            'detail': 'The fulfillment source does not belong to this fulfilled order item.'
+            'detail':
+                'The fulfillment source does not belong to this fulfilled order item.'
           }));
-      expect(repo.create(orderId: 'o1', lines: [line]), failsWith('chưa được giao'));
+      expect(repo.create(orderId: 'o1', lines: [line]),
+          failsWith('chưa được giao'));
     });
 
     test('400 (validate) → nhắc kiểm tra', () async {
-      use((o) => jsonBody(400, {'status': 400, 'errors': {'Items': ['x']}}));
-      expect(repo.create(orderId: 'o1', lines: [line]), failsWith('chưa hợp lệ'));
+      use((o) => jsonBody(400, {
+            'status': 400,
+            'errors': {
+              'Items': ['x']
+            }
+          }));
+      expect(
+          repo.create(orderId: 'o1', lines: [line]), failsWith('chưa hợp lệ'));
     });
 
     test('đơn không phải của mình (404) → thông báo', () async {
       use((o) => jsonBody(404, {'status': 404}));
-      expect(repo.create(orderId: 'o1', lines: [line]), failsWith('Không tìm thấy đơn hàng'));
+      expect(repo.create(orderId: 'o1', lines: [line]),
+          failsWith('Không tìm thấy đơn hàng'));
     });
   });
 
@@ -215,7 +271,8 @@ void main() {
             'totalPages': 3,
           }));
       final r = await repo.list(page: 1);
-      expect(adapter.requests.single.queryParameters, {'page': 1, 'pageSize': 20});
+      expect(
+          adapter.requests.single.queryParameters, {'page': 1, 'pageSize': 20});
       expect(r.items.single.status, 'APPROVED');
       expect(r.hasMore, isTrue);
     });
@@ -256,7 +313,8 @@ void main() {
     });
 
     test('huỷ: gửi lý do đã trim', () async {
-      use((o) => jsonBody(200, returnJson('r1', status: 'CANCELLED', cancelReason: 'Đổi ý')));
+      use((o) => jsonBody(
+          200, returnJson('r1', status: 'CANCELLED', cancelReason: 'Đổi ý')));
       final d = await repo.cancel('r1', '  Đổi ý ');
       expect(adapter.requests.single.path, '/api/me/returns/r1/cancel');
       expect(adapter.requests.single.data, {'reason': 'Đổi ý'});
@@ -280,8 +338,14 @@ void main() {
   group('nhãn tiếng Việt', () {
     test('mọi trạng thái / lý do / tình trạng / hoàn tiền đều có nhãn', () {
       for (final s in [
-        'REQUESTED', 'APPROVED', 'REJECTED', 'RECEIVED', 'INSPECTED',
-        'PARTIALLY_RESOLVED', 'COMPLETED', 'CANCELLED'
+        'REQUESTED',
+        'APPROVED',
+        'REJECTED',
+        'RECEIVED',
+        'INSPECTED',
+        'PARTIALLY_RESOLVED',
+        'COMPLETED',
+        'CANCELLED'
       ]) {
         expect(ReturnStatus.label(s), isNot(s), reason: s);
         expect(ReturnStatus.hint(s), isNotEmpty, reason: s);
@@ -289,7 +353,13 @@ void main() {
       for (final r in ReturnReason.all) {
         expect(ReturnReason.label(r), isNot(r), reason: r);
       }
-      for (final c in ['PENDING_INSPECTION', 'RESELLABLE', 'DAMAGED', 'EXPIRED', 'UNUSABLE']) {
+      for (final c in [
+        'PENDING_INSPECTION',
+        'RESELLABLE',
+        'DAMAGED',
+        'EXPIRED',
+        'UNUSABLE'
+      ]) {
         expect(conditionLabel(c), isNot(c), reason: c);
       }
       for (final m in ['CASH', 'BANK_TRANSFER', 'OTHER_EXTERNAL']) {
@@ -300,7 +370,9 @@ void main() {
       }
     });
 
-    test('formatReturnQty: chia hết thì theo đơn vị bán, không thì nói rõ đơn vị nhỏ nhất', () {
+    test(
+        'formatReturnQty: chia hết thì theo đơn vị bán, không thì nói rõ đơn vị nhỏ nhất',
+        () {
       expect(formatReturnQty(50, 25, 'Bao 25 kg'), '2 Bao 25 kg');
       expect(formatReturnQty(10, 25, 'Bao 25 kg'), '10 (đơn vị nhỏ nhất)');
       expect(formatReturnQty(7, 1, 'Chai'), '7 Chai');
@@ -309,7 +381,13 @@ void main() {
 
     test('chỉ huỷ được khi REQUESTED', () {
       expect(ReturnStatus.canCancel('REQUESTED'), isTrue);
-      for (final s in ['APPROVED', 'REJECTED', 'RECEIVED', 'COMPLETED', 'CANCELLED']) {
+      for (final s in [
+        'APPROVED',
+        'REJECTED',
+        'RECEIVED',
+        'COMPLETED',
+        'CANCELLED'
+      ]) {
         expect(ReturnStatus.canCancel(s), isFalse, reason: s);
       }
     });

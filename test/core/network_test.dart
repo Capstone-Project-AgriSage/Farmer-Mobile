@@ -6,6 +6,7 @@ import 'package:farmer_mobile/core/network/auth_interceptor.dart';
 import 'package:farmer_mobile/core/network/dio_client.dart';
 import 'package:farmer_mobile/core/network/paged_result.dart';
 import 'package:farmer_mobile/core/network/token_storage.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,6 +56,29 @@ void main() {
 
       expect(adapter.requests[0].headers['Authorization'], 'Bearer old');
       expect(adapter.requests[1].headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('debug chỉ ghi mã HTTP kể cả khi API trả lỗi', () async {
+      final logs = <String?>[];
+      final original = debugPrint;
+      addTearDown(() => debugPrint = original);
+      debugPrint = (message, {wrapWidth}) => logs.add(message);
+      final dio = createApiDio(
+        baseUrl: 'http://test',
+        storage: storage,
+        onSessionExpired: () async {},
+        enableLogging: true,
+        adapter: FakeAdapter((o) => jsonBody(
+              o.method == 'GET' ? 200 : 400,
+              {'address': 'private address'},
+            )),
+      );
+      await dio.get<dynamic>('/api/me/profile?name=private');
+      await expectLater(
+        dio.post<dynamic>('/api/me/profile', data: {'phone': 'private'}),
+        throwsA(isA<DioException>()),
+      );
+      expect(logs, ['HTTP 200', 'HTTP 400']);
     });
 
     test('401 thì refresh một lần rồi gọi lại bằng token mới', () async {

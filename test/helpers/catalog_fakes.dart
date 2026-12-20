@@ -26,6 +26,7 @@ Map<String, dynamic> detailJson({
   String id = 'p1',
   String name = 'Lúa giống ST25 (bao 25 kg)',
   String categoryId = 'c1',
+  String categoryName = 'Giống cây trồng',
   List<Map<String, dynamic>>? packagings,
   List<Map<String, dynamic>> ingredients = const [],
   String? description = 'Lúa giống xác nhận ST25.',
@@ -40,7 +41,7 @@ Map<String, dynamic> detailJson({
       'usageInstructions': usage,
       'imageUrl': null,
       'categoryId': categoryId,
-      'categoryName': 'Giống cây trồng',
+      'categoryName': categoryName,
       'brandId': null,
       'brandName': brand,
       'packagings': packagings ??

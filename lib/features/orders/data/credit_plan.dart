@@ -103,6 +103,7 @@ class CreditPlanQuote {
     required this.reasonCode,
     required this.overdueAmount,
     required this.plans,
+    this.cutoffDay = 20,
     this.overdueCreditBlockDays = 0,
   });
 
@@ -122,6 +123,7 @@ class CreditPlanQuote {
   final List<CreditPlanOption> plans;
 
   /// Mua ghi nợ bị chặn khi có khoản nợ trễ hạn quá số ngày này (0 = trễ là chặn).
+  final int cutoffDay;
   final int overdueCreditBlockDays;
 
   List<CreditPlanOption> available(String plan) =>
@@ -137,6 +139,7 @@ class CreditPlanQuote {
         eligible: json['eligible'] as bool? ?? false,
         reasonCode: json['reasonCode'] as String? ?? '',
         overdueAmount: asDoubleOr0(json['overdueAmount']),
+        cutoffDay: asInt(json['cutoffDay']) ?? 20,
         overdueCreditBlockDays: asInt(json['overdueCreditBlockDays']) ?? 0,
         plans: [
           for (final p in (json['plans'] as List? ?? const []))

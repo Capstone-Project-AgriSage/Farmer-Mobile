@@ -143,11 +143,13 @@ String exchangeHistoryLabel(String action) => switch (action) {
     };
 
 /// Chênh lệch = giá trị hàng nhận − giá trị hàng đổi lại. Dương: bạn trả thêm; âm: cửa hàng hoàn lại.
-String differenceText(double difference) => difference == 0
-    ? 'Đổi ngang giá'
-    : difference > 0
-        ? 'Bạn trả thêm'
-        : 'Cửa hàng hoàn lại cho bạn';
+String differenceText(double difference, {bool onCredit = false}) {
+  if (difference == 0) return 'Đổi ngang giá';
+  if (onCredit) {
+    return difference > 0 ? 'Hàng mới đắt hơn' : 'Hàng mới rẻ hơn';
+  }
+  return difference > 0 ? 'Bạn trả thêm' : 'Cửa hàng hoàn lại cho bạn';
+}
 
 /// UUID v4 ngẫu nhiên làm `requestKey`: gửi lại cùng khoá thì backend trả về yêu cầu đã tạo.
 String newRequestKey([Random? random]) {
@@ -222,6 +224,7 @@ class ExchangeSummary {
     required this.replacementAmount,
     required this.createdAt,
     this.difference,
+    this.counterOutstanding,
   });
 
   final String id;
@@ -233,6 +236,7 @@ class ExchangeSummary {
 
   /// Null cho đến khi cửa hàng kiểm tra xong hàng đổi lại.
   final double? difference;
+  final double? counterOutstanding;
   final DateTime createdAt;
 
   factory ExchangeSummary.fromJson(Map<String, dynamic> json) => ExchangeSummary(
@@ -243,6 +247,7 @@ class ExchangeSummary {
         status: json['status'] as String? ?? '',
         replacementAmount: asDoubleOr0(json['replacementAmount']),
         difference: asDouble(json['difference']),
+        counterOutstanding: asDouble(json['counterOutstanding']),
         createdAt: asDate(json['createdAt']) ?? DateTime.now(),
       );
 }
@@ -377,10 +382,14 @@ class ExchangeDetail {
     this.refundBank,
     this.replacementOrder,
     this.settlement,
+    this.deferredCounterSettlement = false,
+    this.counterOutstanding,
   });
 
   /// Đổi tại nhà một chuyến: null với yêu cầu cũ (hai chuyến) và đổi tại cửa hàng.
   final ExchangeSettlement? settlement;
+  final bool deferredCounterSettlement;
+  final double? counterOutstanding;
 
   bool get oneTrip => settlement?.oneTrip ?? false;
 
@@ -393,11 +402,11 @@ class ExchangeDetail {
   bool get atHome => method == ExchangeMethod.atHome;
 
   /// Đơn gốc mua ghi nợ: hàng mới đắt hơn thì chênh lệch cộng vào nợ khi đổi xong, không trả qua payOS.
-  bool get onCredit => settlement?.originalSettlement == ExchangeOriginal.credit;
+  bool get onCredit => !deferredCounterSettlement && settlement?.originalSettlement == ExchangeOriginal.credit;
 
   /// Còn phải trả qua payOS cho đơn thay thế (đổi tại nhà, hàng mới đắt hơn). Đơn ghi nợ: 0, vì phần còn lại
   /// của đơn thay thế là nợ, không phải tiền phải trả trước.
-  double get remainingToPay => onCredit ? 0 : replacementOrder?.remainingToPay ?? 0;
+  double get remainingToPay => onCredit || deferredCounterSettlement ? 0 : replacementOrder?.remainingToPay ?? 0;
 
   /// Phần chênh lệch sẽ cộng vào nợ (đơn ghi nợ, hàng mới đắt hơn); 0 khi không có.
   double get debtToAdd => onCredit ? (difference ?? 0).clamp(0, double.infinity).toDouble() : 0;
@@ -420,6 +429,12 @@ class ExchangeDetail {
 
   /// Bước tiếp theo, theo cách đổi.
   String get progressHint {
+    if (counterOutstanding != null) {
+      if (counterOutstanding == 0) {
+        return difference == 0 ? 'Đổi ngang giá, không cần thanh toán.' : 'Đã thanh toán đủ chênh lệch.';
+      }
+      return (difference ?? 0) > 0 ? 'Chờ thanh toán tại cửa hàng.' : 'Chờ cửa hàng hoàn tiền.';
+    }
     if (!atHome) return ExchangeStatus.hint(status);
     final order = replacementOrder;
     final one = settlement;
@@ -518,5 +533,7 @@ class ExchangeDetail {
         refundBank: ExchangeRefundBank.fromJson(json['refundBank']),
         replacementOrder: ExchangeReplacementOrder.fromJson(json['replacement']),
         settlement: ExchangeSettlement.fromJson(json['settlement']),
+        deferredCounterSettlement: json['deferredCounterSettlement'] == true,
+        counterOutstanding: asDouble(json['counterOutstanding']),
       );
 }

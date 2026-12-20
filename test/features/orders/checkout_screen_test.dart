@@ -195,7 +195,7 @@ void main() {
       await agree(tester);
       await tapKey(tester, 'opt_credit');
       expect(h.credit.quoteCalls, [1560000]);
-      expect(hint(tester), 'Chọn cách trả để đặt đơn mua ghi nợ.');
+      expect(hint(tester), contains('đồng ý điều khoản'));
       expect(submitEnabled(tester), isFalse);
       expect(find.text('Một lần, ngày 31/12/2026, không lãi.'), findsOneWidget);
       expect(find.text('Trả dần lúc nào cũng được, hạn chót ngày 14/04/2027 (Đông Xuân 2026–2027). Trả đủ vào hạn chót thì lãi 46.800 đ.'), findsOneWidget);
@@ -209,7 +209,7 @@ void main() {
       }
       expect(find.text('Tiền hàng 1.560.000 đ, lãi 39.000 đ'), findsOneWidget);
       expect(find.text('1.599.000 đ'), findsOneWidget);
-      expect(find.textContaining('Tháng đầu không tính lãi. Các tháng sau lãi 1% một tháng'), findsOneWidget);
+      expect(find.textContaining('Miễn lãi 1 tháng đầu, sau đó lãi 1% một tháng'), findsOneWidget);
       expect(find.textContaining('chịu lãi 1,5% một tháng'), findsOneWidget);
       expect(hint(tester), contains('đồng ý điều khoản'));
       expect(submitEnabled(tester), isFalse);
@@ -254,7 +254,7 @@ void main() {
       });
       await tapKey(tester, 'opt_credit');
       expect(find.text('Hiện chưa có vụ nào đang nhận đơn.'), findsOneWidget);
-      expect(find.text('Đơn từ 200.000 đ mới trả góp được.'), findsOneWidget);
+      expect(find.text('Đơn từ 300.000 đ mới trả góp được.'), findsOneWidget);
       await tapKey(tester, 'plan_SEASON_END');
       await tapKey(tester, 'plan_INSTALLMENTS');
       expect(find.text('Lịch trả dự kiến'), findsNothing);
@@ -296,7 +296,7 @@ void main() {
       expect(find.byKey(const Key('credit_plan_picker')), findsOneWidget);
     });
 
-    testWidgets('cửa hàng vừa đổi điều khoản (422): tải bản mới, bỏ chọn, phải đồng ý lại', (tester) async {
+    testWidgets('cửa hàng vừa đổi điều khoản (422): tải bản mới, ưu tiên mùa vụ, phải đồng ý lại', (tester) async {
       final h = await openCheckout(tester, setup: (h) => h.credit.credit = creditOf());
       await agree(tester);
       await tapKey(tester, 'opt_credit');
@@ -315,7 +315,7 @@ void main() {
 
       expect(h.credit.quoteCalls, hasLength(2));
       expect(submitEnabled(tester), isFalse);
-      expect(hint(tester), contains('Chọn cách trả'));
+      expect(hint(tester), contains('đồng ý điều khoản'));
       await tester.scrollUntilVisible(find.textContaining('vừa đổi điều khoản'), 200,
           scrollable: find.byType(Scrollable).first);
 

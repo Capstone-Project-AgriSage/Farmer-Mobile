@@ -220,7 +220,7 @@ class _CreditCard extends StatelessWidget {
                   if (!credit.isActive) ...[
                     const SizedBox(height: 12),
                     const Text(
-                      'Hạn mức chưa được kích hoạt nên chưa mua ghi nợ được. Vui lòng liên hệ cửa hàng.',
+                      'Hiện bạn chưa thể mua ghi nợ. Vui lòng liên hệ cửa hàng để kiểm tra hạn mức.',
                       style: TextStyle(color: Colors.white70, fontSize: 12),
                     ),
                   ],
@@ -313,7 +313,7 @@ class _DebtSummaryCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Bạn có ${formatVnd(account.overdueAmount)} đã quá hạn. '
-                      'Trả sớm để đỡ lãi trả trễ, trả một phần cũng được. Trả xong phần này mới mua ghi nợ tiếp được.',
+                      'Trả sớm để đỡ lãi trả trễ, trả một phần cũng được. Nếu có khoản trễ quá số ngày cửa hàng quy định, bạn có thể bị tạm chặn mua ghi nợ.',
                       style: AppTextStyles.bodySmall.copyWith(color: AppColors.debtOverdue),
                     ),
                   ),

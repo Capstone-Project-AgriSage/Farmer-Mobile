@@ -195,11 +195,17 @@ class _ExchangeCard extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        switch (diff) {
+                        switch (item.counterOutstanding) {
+                          0 => diff == 0 ? 'Đổi ngang giá' : 'Đã thanh toán đủ',
+                          final double remaining => (diff ?? 0) > 0
+                              ? 'Còn phải trả ${formatVnd(remaining)}'
+                              : 'Chờ hoàn ${formatVnd(remaining)}',
+                          null => switch (diff) {
                           null => 'Hàng nhận ${formatVnd(item.replacementAmount)}',
                           0 => 'Đổi ngang giá',
                           > 0 => 'Trả thêm ${formatVnd(diff)}',
                           _ => 'Được hoàn ${formatVnd(diff.abs())}',
+                          },
                         },
                         key: Key('exchange_money_${item.id}'),
                         textAlign: TextAlign.end,

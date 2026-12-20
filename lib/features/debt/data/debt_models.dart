@@ -261,6 +261,8 @@ class DebtAction {
         'ADJUST' => 'Cửa hàng điều chỉnh số tiền',
         'CANCEL' => 'Cửa hàng huỷ khoản nợ',
         'CHANGE_DUE_DATE' => 'Cửa hàng đổi hạn trả',
+        'WAIVE_INTEREST' => 'Miễn giảm lãi',
+        'RESCHEDULE' => 'Giãn lịch trả góp',
         'ROLLOVER' => 'Cửa hàng gia hạn sang vụ sau',
         _ => type,
       };
@@ -449,6 +451,9 @@ class AllocationPreview {
   const AllocationPreview({
     required this.amount,
     required this.allocations,
+    this.toPrincipal,
+    this.toInterest,
+    this.interestSaved,
     required this.unallocatedAmount,
   });
 
@@ -456,6 +461,9 @@ class AllocationPreview {
   final List<AllocationItem> allocations;
 
   /// Phần tiền vượt quá tổng nợ, không được trừ vào đâu.
+  final double? toPrincipal;
+  final double? toInterest;
+  final double? interestSaved;
   final double unallocatedAmount;
 
   factory AllocationPreview.fromJson(Map<String, dynamic> json) =>
@@ -465,6 +473,9 @@ class AllocationPreview {
           for (final a in (json['allocations'] as List? ?? const []))
             AllocationItem.fromJson(a as Map<String, dynamic>),
         ],
+        toPrincipal: (json['toPrincipal'] as num?)?.toDouble(),
+        toInterest: (json['toInterest'] as num?)?.toDouble(),
+        interestSaved: (json['interestSaved'] as num?)?.toDouble(),
         unallocatedAmount: asDoubleOr0(json['unallocatedAmount']),
       );
 }
@@ -477,6 +488,7 @@ class DebtPrepayPreview {
     required this.toInterest,
     required this.toPrincipal,
     required this.interestSaved,
+    this.remainingTotal, this.remainingInterest, this.remainingPrincipal, this.upcomingInterestAfter,
   });
 
   final double amount;
@@ -485,11 +497,16 @@ class DebtPrepayPreview {
 
   /// Lãi các tháng chưa bắt đầu không còn phải trả nhờ khoản trả này.
   final double interestSaved;
+  final double? remainingTotal, remainingInterest, remainingPrincipal, upcomingInterestAfter;
 
   factory DebtPrepayPreview.fromJson(Map<String, dynamic> json) => DebtPrepayPreview(
         amount: asDoubleOr0(json['amount']),
         toInterest: asDoubleOr0(json['toInterest']),
         toPrincipal: asDoubleOr0(json['toPrincipal']),
+        remainingTotal: (json['remainingTotal'] as num?)?.toDouble(),
+        remainingInterest: (json['remainingInterest'] as num?)?.toDouble(),
+        remainingPrincipal: (json['remainingPrincipal'] as num?)?.toDouble(),
+        upcomingInterestAfter: (json['upcomingInterestAfter'] as num?)?.toDouble(),
         interestSaved: asDoubleOr0(json['interestSaved']),
       );
 }

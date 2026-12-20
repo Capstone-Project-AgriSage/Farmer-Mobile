@@ -247,7 +247,13 @@ void main() {
       expect(tester.widget<Text>(find.byKey(const Key('pay_paid'))).data, '1.560.000 đ');
       expect(tester.widget<Text>(find.byKey(const Key('pay_remaining'))).data, '0 đ');
       expect(find.text('Đã thanh toán'), findsWidgets);
-      expect(find.textContaining('payOS (VietQR) · 1.560.000 đ'), findsOneWidget);
+      final paymentLine = find.ancestor(
+          of: find.text('payOS (VietQR) ·'), matching: find.byType(Wrap));
+      expect(paymentLine, findsOneWidget);
+      final paidAmount = find.descendant(
+          of: paymentLine, matching: find.text('1.560.000 đ'));
+      expect(paidAmount, findsOneWidget);
+      expect(tester.widget<Text>(paidAmount).softWrap, isFalse);
       // Vẫn huỷ được khi đơn chờ xác nhận.
       expect(find.byKey(const Key('order_cancel')), findsOneWidget);
     });

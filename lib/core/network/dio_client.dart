@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
 import '../auth/session_provider.dart';
 import '../config/app_config.dart';
@@ -45,15 +44,16 @@ Dio createApiDio({
   );
   if (enableLogging) {
     dio.interceptors.add(
-      PrettyDioLogger(
-        requestHeader: false, // có Authorization
-        requestBody: false, // có mật khẩu ở login/register
-        responseBody: true,
-        error: true,
-        compact: true,
-        maxWidth: 100,
-        // Response của /api/auth/* chứa token nên không log.
-        filter: (options, args) => !options.path.startsWith('/api/auth'),
+      // URL, nội dung phản hồi và cả thông báo lỗi có thể chứa dữ liệu cá nhân.
+      InterceptorsWrapper(
+        onResponse: (response, handler) {
+          debugPrint('HTTP ${response.statusCode}');
+          handler.next(response);
+        },
+        onError: (error, handler) {
+          debugPrint('HTTP ${error.response?.statusCode ?? error.type.name}');
+          handler.next(error);
+        },
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/paged_result.dart';
@@ -261,6 +262,25 @@ class FakeDebtRepository extends DebtRepository {
     prepays.add((id: id, amount: amount));
     return DebtPrepayPreview(
         amount: amount.toDouble(), toInterest: 0, toPrincipal: amount.toDouble(), interestSaved: amount / 100);
+  }
+
+  AllocationPreview? jointPreview;
+  Completer<AllocationPreview>? jointPending;
+  Object? jointError;
+
+  @override
+  Future<AllocationPreview> previewParts(double amount, Map<String, int> parts) async {
+    calls.add('previewParts');
+    if (jointPending != null) return jointPending!.future;
+    if (jointError != null) throw jointError!;
+    if (jointPreview != null) return jointPreview!;
+    return AllocationPreview(amount: amount, allocations: [
+      for (final part in parts.entries)
+        AllocationItem(debtEntryId: part.key, entryNumber: 'CN-${part.key}',
+          dueDate: entries0.firstWhere((e) => e.id == part.key).dueDate,
+          outstandingAmount: entries0.firstWhere((e) => e.id == part.key).outstandingAmount,
+          allocatedAmount: part.value.toDouble()),
+    ], unallocatedAmount: 0);
   }
 
   @override

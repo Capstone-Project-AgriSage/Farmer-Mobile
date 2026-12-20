@@ -311,6 +311,15 @@ void main() {
         final h = AppHarness()..signIn();
         h.catalog.details['p1'] = ProductDetail.fromJson(detailJson(
           name: 'Thuốc trừ bệnh đạo ôn Filia 525SE (chai 100 ml)',
+          categoryId: 'c3',
+          categoryName: 'Thuốc bảo vệ thực vật',
+          description: 'Thuốc trừ bệnh đạo ôn trên lúa, quy cách chai 100 ml.',
+          packagings: [
+            {'id': 'chai', 'unitName': 'Chai', 'packagingName': 'Chai 100 ml',
+             'conversionToBase': 1, 'isBaseUnit': true, 'price': 165000.0},
+            {'id': 'hop', 'unitName': 'Hộp', 'packagingName': 'Hộp 10 chai',
+             'conversionToBase': 10, 'isBaseUnit': false, 'price': 1600000.0},
+          ],
           brand: 'Syngenta',
           ingredients: [
             {'name': 'Propiconazole', 'concentration': '125 g/L'},
@@ -323,7 +332,7 @@ void main() {
         tester.view.physicalSize = Size(width * 2, 844 * 2);
         tester.view.devicePixelRatio = 2.0;
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('pack_bao')));
+        await tester.tap(find.byKey(const Key('pack_chai')));
         await tester.pumpAndSettle();
         await shoot(tester, '${tag}_detail_1_top');
 
@@ -396,7 +405,7 @@ void main() {
         await openAt(tester, '/orders', (h) {
           h.orders.list0 = [
             summaryOf('20261012-0001', status: 'PENDING_CONFIRMATION', total: 97560000),
-            summaryOf('20261011-0007', status: 'PARTIALLY_FULFILLED', total: 450000, settlement: 'CREDIT'),
+            summaryOf('20261011-0007', status: 'PREPARING', total: 450000, settlement: 'CREDIT'),
             summaryOf('20261009-0003', status: 'COMPLETED', total: 780000, fulfillment: 'PICKUP'),
             summaryOf('20261001-0001', status: 'CANCELLED', total: 32000),
           ];

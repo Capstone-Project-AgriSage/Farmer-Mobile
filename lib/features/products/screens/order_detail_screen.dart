@@ -789,9 +789,17 @@ class _PaymentSection extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('${PaymentMethod.label(item.method)} · ${formatVnd(item.amount)}',
-                                style: AppTextStyles.bodySmall
-                                    .copyWith(fontWeight: FontWeight.w600)),
+                            Wrap(
+                              spacing: 4,
+                              children: [
+                                Text('${PaymentMethod.label(item.method)} ·',
+                                    style: AppTextStyles.bodySmall
+                                        .copyWith(fontWeight: FontWeight.w600)),
+                                Text(formatVnd(item.amount), softWrap: false,
+                                    style: AppTextStyles.bodySmall
+                                        .copyWith(fontWeight: FontWeight.w600)),
+                              ],
+                            ),
                             Text(
                                 '${item.paymentNumber} · ${formatDateTime(item.confirmedAt ?? item.initiatedAt)}',
                                 style: AppTextStyles.caption

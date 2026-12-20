@@ -118,9 +118,9 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     }
     if (quote != null && !quote.eligible) {
       return quote.reasonCode == CreditPlanQuote.overdueDebt
-          ? 'Bạn đang có ${formatVnd(quote.overdueAmount)} nợ quá hạn'
-              '${quote.overdueCreditBlockDays > 0 ? ' hơn ${quote.overdueCreditBlockDays} ngày' : ''}. '
-              'Trả xong phần này thì mua ghi nợ tiếp được, hoặc gọi cửa hàng để được xem xét.'
+          ? 'Bạn đang có ${formatVnd(quote.overdueAmount)} nợ quá hạn. '
+              '${quote.overdueCreditBlockDays > 0 ? 'Có khoản trễ hơn ${quote.overdueCreditBlockDays} ngày. ' : ''}'
+              'Vui lòng trả khoản vượt ngưỡng hoặc gọi cửa hàng để được xem xét.'
           : 'Hiện chưa mua ghi nợ được cho đơn này. Vui lòng liên hệ cửa hàng.';
     }
     return null;
@@ -292,7 +292,9 @@ class _OrderConfirmScreenState extends ConsumerState<OrderConfirmScreen> {
     final buyingOnCredit = settlement == SettlementType.credit;
     final plan = terms != null && _planAmount == amount && _plan?.optionIn(terms) != null
         ? _plan
-        : null;
+        : terms != null && terms.available(CreditPlanType.seasonEnd).isNotEmpty
+            ? CreditPlanChoice(plan: CreditPlanType.seasonEnd, installments: 1, termsKey: terms.termsKey)
+            : null;
     final planHint = buyingOnCredit ? _planHint(plan) : null;
     final canSubmit = cart != null &&
         cart.canCheckout &&

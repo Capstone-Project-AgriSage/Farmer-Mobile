@@ -17,11 +17,11 @@ class HelpSupportScreen extends StatelessWidget {
     (
       'Khi nào tôi mua ghi nợ được?',
       'Khi cửa hàng đã cấp hạn mức tín dụng cho bạn. Hạn mức và số nợ hiện tại xem ở tab Công nợ. '
-          'Nếu chưa có hạn mức, hãy liên hệ cửa hàng. Đang có nợ quá hạn thì bạn trả xong phần đó mới mua ghi nợ tiếp được.',
+          'Nếu chưa có hạn mức, hãy liên hệ cửa hàng. Nếu có khoản trễ quá số ngày quy định, bạn cần trả khoản đó hoặc liên hệ cửa hàng để xét ngoại lệ.',
     ),
     (
       'Mua ghi nợ có những cách trả nào, lãi ra sao?',
-      'Có ba cách: trả cuối tháng (đúng hạn thì không lãi), trả góp hằng tháng và trả cuối vụ. Trả góp và trả cuối vụ được miễn lãi những tháng đầu. '
+      'Có ba cách: trả cuối tháng (đúng hạn thì không lãi), trả góp hằng tháng và trả cuối vụ. Số tháng miễn lãi khi trả góp hoặc trả cuối vụ tùy hạng tín dụng và có thể bằng 0. '
           'Khi đặt hàng, app hiện ngày trả và tiền lãi từng kỳ trước khi bạn đồng ý. Trả hết sớm thì không mất lãi của các tháng chưa tới.',
     ),
     (
@@ -31,8 +31,8 @@ class HelpSupportScreen extends StatelessWidget {
     ),
     (
       'Làm sao để trả hàng?',
-      'Mở đơn hàng đã nhận, chọn "Yêu cầu trả hàng", chọn hàng, số lượng và lý do. Cửa hàng sẽ duyệt; '
-          'sau đó bạn mang hàng về cửa hàng để được kiểm tra. Tiền hoàn lại được trừ vào công nợ trước, phần còn lại hoàn bằng tiền.',
+      'Mở đơn hàng đã nhận, chọn "Yêu cầu trả hàng", chọn hàng, số lượng, lý do và đính kèm ảnh. '
+          'Bạn có thể nhờ cửa hàng đến lấy hoặc tự mang hàng đến sau khi được duyệt. Giá trị hàng được chấp nhận sẽ trừ vào nợ gốc còn lại của đơn trước. Cửa hàng hoàn phần dư cho bạn.',
     ),
     (
       'Chẩn đoán bệnh cây trồng hoạt động thế nào?',

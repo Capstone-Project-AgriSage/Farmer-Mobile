@@ -529,7 +529,7 @@ class _ExchangeRequestScreenState extends ConsumerState<ExchangeRequestScreen> {
                       valueKey: const Key('exc_return_total')),
                   _TotalRow('Hàng nhận (ước tính)', formatVnd(replacementValue),
                       valueKey: const Key('exc_replacement_total')),
-                  _TotalRow(differenceText(difference), formatVnd(difference.abs()),
+                  _TotalRow(differenceText(difference, onCredit: original == ExchangeOriginal.credit), formatVnd(difference.abs()),
                       bold: true, valueKey: const Key('exc_difference')),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),

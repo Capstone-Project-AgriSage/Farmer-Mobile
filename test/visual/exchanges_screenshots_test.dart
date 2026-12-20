@@ -6,6 +6,8 @@
 // có lỗi tràn layout với font thật ở cả khung 390px và 320px.
 import 'dart:io';
 
+import 'package:farmer_mobile/features/ai_doctor/data/diagnosis_repository.dart';
+import 'package:farmer_mobile/features/exchanges/data/exchange_models.dart';
 import 'package:farmer_mobile/features/products/data/catalog_models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +16,7 @@ import '../helpers/app_harness.dart';
 import '../helpers/catalog_fakes.dart';
 import '../helpers/exchange_fakes.dart';
 import '../helpers/order_fakes.dart';
+import '../helpers/profile_fakes.dart';
 import '../helpers/return_fakes.dart';
 import 'auth_screenshots_test.dart' show shoot, useRealFonts;
 
@@ -59,19 +62,28 @@ void main() {
       h.exchanges.list0 = [
         exchangeSummaryOf('a'),
         exchangeSummaryOf('b', status: 'READY_TO_COMPLETE', difference: 120000),
-        exchangeSummaryOf('c', status: 'COMPLETED', difference: -50000),
+        exchangeSummaryOf('c', status: 'COMPLETED', difference: -50000, replacementAmount: 430000),
         exchangeSummaryOf('d', status: 'REJECTED'),
       ];
       h.exchanges.details['a'] = exchangeOf('a');
-      h.exchanges.details['c'] = exchangeOf('c',
+      final completed = exchangeJson('c',
+          replacementAmount: 430000,
           status: 'COMPLETED',
           difference: -50000,
           debt: 300000,
           condition: 'RESELLABLE',
           replacementOrderId: 'o9');
+      // 780,000 returned - 300,000 principal reduction - 430,000 replacement = 50,000 refund.
+      final replacement = (completed['replacements'] as List).single as Map<String, dynamic>;
+      replacement['unitPrice'] = 215000;
+      replacement['lineTotal'] = 430000;
+      h.exchanges.details['c'] = ExchangeDetail.fromJson(completed);
+      final sample = File('assets/images/crops/rice.png').absolute;
+      h.photos.next = PickedPhoto(path: sample.path, name: 'rice-sample.png', sizeBytes: sample.lengthSync());
       h.exchanges.details['d'] = exchangeOf('d', status: 'REJECTED');
       setup?.call(h);
       await h.pump(tester, initial: route);
+      await tester.runAsync(() => precacheImage(FileImage(sample), tester.element(find.byType(MaterialApp))));
       tester.view.physicalSize = Size(width * 2, 844 * 2);
       tester.view.devicePixelRatio = 2.0;
       await tester.pumpAndSettle();
@@ -88,7 +100,9 @@ void main() {
       });
 
       testWidgets('tạo yêu cầu: trống → hộp chọn → đã chọn đủ', (tester) async {
-        await open(tester, '/orders/o1/exchange');
+        await open(tester, '/orders/o1/exchange', setup: (h) {
+          h.profile.addresses = [makeAddress('home', isDefault: true, name: 'Nhà', line: 'Số 1')];
+        });
         await shoot(tester, '${tag}_exc_request_empty');
 
         await tester.tap(find.byKey(const Key('exc_oi1_plus')));
@@ -109,6 +123,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(find.byKey(const Key('exc_reason')), 200,
             scrollable: find.byType(Scrollable).first);
+        final gallery = find.byKey(const Key('ret_evidence_gallery'));
+        await Scrollable.ensureVisible(tester.element(gallery), alignment: 0.5);
+        await tester.pumpAndSettle();
+        await tester.tap(gallery);
+        await tester.pumpAndSettle();
+        expect(find.text('Bỏ ảnh'), findsOneWidget);
+        expect(find.textContaining('Bạn chưa có địa chỉ'), findsNothing);
         await tester.enterText(find.byKey(const Key('exc_reason')), 'Lúa bị nấm, cần đổi sang thuốc trừ nấm');
         await tester.pumpAndSettle();
         await shoot(tester, '${tag}_exc_request_filled');

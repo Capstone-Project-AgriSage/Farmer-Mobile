@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../visual/auth_screenshots_test.dart' show useRealFonts;
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['LIVE_API'] == '1';
@@ -19,19 +21,19 @@ void main() {
     expect(Uri.parse(base).host, '127.0.0.1');
     expect(productId, isNotEmpty);
     expect(productName, isNotEmpty);
-    HttpOverrides.global = null;
+    await useRealFonts(tester);
     final dio = Dio(BaseOptions(baseUrl: base));
     addTearDown(() => dio.close(force: true));
     await tester.pumpWidget(ProviderScope(
       overrides: [catalogRepositoryProvider.overrideWithValue(CatalogRepository(dio))],
       child: MaterialApp(home: ProductDetailScreen(productId: productId)),
     ));
-    await tester.runAsync(() async {
-      for (var i = 0; i < 80 && find.text(productName).evaluate().isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-    });
+    // Run network I/O in real time, but drain Riverpod and frame callbacks
+    // in the widget binding's fake clock.
+    for (var i = 0; i < 80 && find.text(productName).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text(productName), findsWidgets);
     expect(find.text('Chi tiết sản phẩm'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());

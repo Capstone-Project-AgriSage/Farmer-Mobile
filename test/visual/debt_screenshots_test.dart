@@ -27,22 +27,32 @@ void seedMixed(AppHarness h) {
   ];
   h.debt.entries0 = entries;
   for (final e in entries) {
-    h.debt.details[e.id] = detailOf(e.id,
+    final json = entryDetailJson(e.id,
         status: e.status,
         original: e.originalAmount,
         paid: e.totalPaid,
         overdue: e.isOverdue,
         overdueDays: e.overdueDays);
+    json['dueDate'] = e.dueDate.toIso8601String().split('T').first;
+    final item = (json['order'] as Map<String, dynamic>)['items'][0] as Map<String, dynamic>;
+    item['unitPrice'] = e.originalAmount / 2;
+    item['lineTotalAmount'] = e.originalAmount;
+    h.debt.details[e.id] = DebtEntryDetail.fromJson(json);
   }
-  h.debt.details['c'] = DebtEntryDetail.fromJson(entryDetailJson('c', status: 'DISPUTED', original: 950000, actions: [
+  final disputed = entryDetailJson('c', status: 'DISPUTED', original: 950000, actions: [
     {
       'actionType': 'DISPUTE',
       'reason': 'Tôi chỉ nhận 1 bao, không phải 2 bao như trong đơn',
       'createdAt': '2026-10-06T02:00:00Z',
     },
-  ]));
-  h.debt.account0 = accountOf(balance: 4100000, overdue: 2350000, open: 3, oldest: DateTime(2026, 10, 5));
-  h.credit.credit = creditOf(available: 5900000, term: 30);
+  ]);
+  disputed['dueDate'] = '2026-11-08';
+  final disputedItem = (disputed['order'] as Map<String, dynamic>)['items'][0] as Map<String, dynamic>;
+  disputedItem['unitPrice'] = 475000;
+  disputedItem['lineTotalAmount'] = 950000;
+  h.debt.details['c'] = DebtEntryDetail.fromJson(disputed);
+  h.debt.account0 = accountOf(balance: 4500000, overdue: 2350000, open: 3, oldest: DateTime(2026, 10, 5));
+  h.credit.credit = creditOf(available: 5500000, term: 30);
   h.debt.repayments0 = [
     repaymentOf('1', amount: 1500000),
     repaymentOf('2', status: 'PENDING', amount: 300000),

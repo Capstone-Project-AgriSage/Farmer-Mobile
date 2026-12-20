@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,6 +54,16 @@ class DebtRepayScreen extends ConsumerStatefulWidget {
 class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
   late final TextEditingController _controller;
   Timer? _debounce;
+  Timer? _selectionTimer;
+  bool _selectionReady = false;
+
+  void _selectionChanged() {
+    _selectionTimer?.cancel();
+    setState(() => _selectionReady = false);
+    _selectionTimer = Timer(widget.previewDelay, () {
+      if (mounted) setState(() => _selectionReady = true);
+    });
+  }
   int? _previewAmount;
   late RepayMode _mode;
 
@@ -73,6 +84,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _selectionTimer?.cancel();
     _controller.dispose();
     for (final c in _picked.values) {
       c.dispose();
@@ -87,7 +99,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
     final c = _pickedFor(id);
     c.text = formatMoneyInput(value);
     c.selection = TextSelection.collapsed(offset: c.text.length);
-    setState(() {});
+    _selectionChanged();
   }
 
   /// Mở từ chi tiết khoản nợ: điền sẵn toàn bộ số còn nợ của khoản đó, một lần.
@@ -183,6 +195,15 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
     final amount = _amount;
     final error = _validate(amount, balance);
     final valid = amount != null && amount > 0 && error == null;
+    final preview = valid && _mode != RepayMode.choose && _previewAmount == amount
+        ? ref.watch(allocationPreviewProvider(amount)).asData?.value
+        : null;
+    final reconciled = preview != null &&
+        preview.amount == amount &&
+        preview.unallocatedAmount == 0 &&
+        preview.allocations.every((a) => a.allocatedAmount > 0 &&
+            isWholeDong(a.allocatedAmount) && a.allocatedAmount <= a.outstandingAmount) &&
+        preview.allocations.fold<double>(0, (sum, a) => sum + a.allocatedAmount) == amount;
     final fullAmount = balance.toInt();
 
     return Column(
@@ -304,6 +325,9 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (preview != null && !reconciled)
+                Text('Số dư có thể đã thay đổi. Vui lòng tải lại công nợ trước khi thanh toán.',
+                    style: AppTextStyles.bodySmall.copyWith(color: AppColors.debtOverdue)),
               if (valid && _previewAmount == amount)
                 _Preview(amount: amount)
               else if (valid)
@@ -361,7 +385,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
               width: double.infinity,
               child: ElevatedButton.icon(
                 key: const Key('repay_submit'),
-                onPressed: valid
+                onPressed: valid && reconciled
                     ? () => openPayosPayment(
                           router: GoRouter.of(context),
                           messenger: ScaffoldMessenger.of(context),
@@ -413,13 +437,22 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
             ];
           }
           final rows = _rows(list);
+          final parts = {for (final r in rows) if (r.amount > 0) r.entry.id: r.amount};
+          final eligible = rows.where((r) => r.amount > 0 &&
+              (r.entry.interest.planType == CreditPlanType.installments ||
+               r.entry.interest.planType == CreditPlanType.seasonEnd)).length;
+          final joint = _selectionReady && parts.length > 1 && rows.every((r) => r.problem == null)
+              ? ref.watch(selectedPreviewProvider(jsonEncode(parts))).asData?.value
+              : null;
           final total = rows.fold<int>(0, (sum, r) => sum + r.amount);
           return [
+            if (joint != null) _splitSummary(joint),
             for (final r in rows) ...[
               _ChoiceTile(
+                showSaving: eligible == 1 && joint?.interestSaved == null,
                 row: r,
                 controller: _pickedFor(r.entry.id),
-                onChanged: () => setState(() {}),
+                onChanged: _selectionChanged,
                 onFull: () => _setPicked(r.entry.id, r.cap),
               ),
               const SizedBox(height: 10),
@@ -452,11 +485,27 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
       for (final r in rows)
         if (r.amount > 0) DebtChoice(debtEntryId: r.entry.id, amount: r.amount),
     ];
-    return SizedBox(
+    final parts = {for (final choice in choices) choice.debtEntryId: choice.amount};
+    final provider = selectedPreviewProvider(jsonEncode(parts));
+    final preview = valid && choices.length > 1 && _selectionReady ? ref.watch(provider) : null;
+    final data = preview?.asData?.value;
+    final reconciled = choices.length <= 1 || (data != null && data.amount == total &&
+        data.unallocatedAmount == 0 && data.allocations.length == parts.length &&
+        data.allocations.every((a) => a.allocatedAmount > 0 && isWholeDong(a.allocatedAmount) &&
+            a.allocatedAmount <= a.outstandingAmount && a.allocatedAmount == parts[a.debtEntryId]) &&
+        data.allocations.map((a) => a.debtEntryId).toSet().length == parts.length &&
+        data.allocations.fold<double>(0, (sum, a) => sum + a.allocatedAmount) == total);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (valid && choices.length > 1 && !reconciled)
+        Padding(padding: const EdgeInsets.only(bottom: 8), child: preview?.hasError == true || data != null
+            ? TextButton(key: const Key('choose_preview_retry'), onPressed: () => ref.invalidate(provider),
+                child: const Text('Chưa đối soát được phân bổ. Thử lại'))
+            : const Text('Đang đối soát phân bổ…', key: Key('choose_preview_pending'))),
+      SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
         key: const Key('choose_submit'),
-        onPressed: valid
+        onPressed: valid && reconciled
             ? () => openPayosPayment(
                   router: GoRouter.of(context),
                   messenger: ScaffoldMessenger.of(context),
@@ -472,7 +521,8 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
               : 'Thanh toán qua payOS'),
         ),
       ),
-    );
+      ),
+    ]);
   }
 }
 
@@ -547,12 +597,14 @@ class _ChoiceRow {
 
 class _ChoiceTile extends StatelessWidget {
   const _ChoiceTile({
+    required this.showSaving,
     required this.row,
     required this.controller,
     required this.onChanged,
     required this.onFull,
   });
 
+  final bool showSaving;
   final _ChoiceRow row;
   final TextEditingController controller;
   final VoidCallback onChanged;
@@ -656,7 +708,7 @@ class _ChoiceTile extends StatelessWidget {
               ),
             ],
           ),
-          if (row.amount > 0 && row.problem == null) _PrepaySaving(entry: e, amount: row.amount),
+          if (showSaving && row.amount > 0 && row.problem == null) _PrepaySaving(entry: e, amount: row.amount),
         ],
       ),
     );
@@ -688,6 +740,11 @@ class _PrepaySaving extends ConsumerWidget {
             TextSpan(
                 text: '${formatVnd(p.toInterest)} trả lãi đã tính, '
                     '${formatVnd(p.toPrincipal)} trừ vào tiền hàng. '),
+          if (p.remainingTotal != null && p.remainingPrincipal != null &&
+              p.remainingInterest != null && p.upcomingInterestAfter != null)
+            TextSpan(text: 'Kỳ này còn ${formatVnd(p.remainingTotal!)} '
+                '(gốc ${formatVnd(p.remainingPrincipal!)}, lãi ${formatVnd(p.remainingInterest!)}). '
+                'Lãi dự kiến cả khoản mua còn ${formatVnd(p.upcomingInterestAfter!)}. '),
           if (p.interestSaved > 0) ...[
             const TextSpan(text: 'Trả hôm nay, bạn bớt được khoảng '),
             TextSpan(
@@ -701,6 +758,14 @@ class _PrepaySaving extends ConsumerWidget {
       ),
     );
   }
+}
+
+Widget _splitSummary(AllocationPreview p) {
+  if (p.toPrincipal == null || p.toInterest == null || p.interestSaved == null) {
+    return const SizedBox.shrink();
+  }
+  return Text('Trừ gốc ${formatVnd(p.toPrincipal!)}, trả lãi ${formatVnd(p.toInterest!)}. '
+      'Lãi dự kiến tiết kiệm ${formatVnd(p.interestSaved!)}.');
 }
 
 class _Preview extends ConsumerWidget {
@@ -755,6 +820,7 @@ class _Preview extends ConsumerWidget {
         child: Column(
           key: const Key('repay_preview'),
           children: [
+            if (p.allocations.length > 1) _splitSummary(p),
             for (final a in p.allocations)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),

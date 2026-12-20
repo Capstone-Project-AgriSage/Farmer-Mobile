@@ -175,11 +175,17 @@ class DebtRepository {
       });
 
   /// Xem trước [amount] sẽ trừ vào những khoản nợ nào.
-  Future<AllocationPreview> preview(double amount) => apiCall(
+  Future<AllocationPreview> preview(double amount) => previewParts(amount, const {});
+
+  Future<AllocationPreview> previewParts(double amount, Map<String, int> parts) => apiCall(
         () async {
           final res = await _dio.get<Map<String, dynamic>>(
             '/api/me/debt/allocation-preview',
-            queryParameters: {'amount': _money(amount)},
+            queryParameters: {
+              'amount': _money(amount),
+              if (parts.isNotEmpty) 'entryIds': parts.keys.toList(),
+              if (parts.isNotEmpty) 'parts': parts.values.toList(),
+            },
           );
           return AllocationPreview.fromJson(res.data!);
         },

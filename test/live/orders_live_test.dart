@@ -12,6 +12,7 @@ import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/dio_client.dart';
 import 'package:farmer_mobile/data/models/address.dart';
 import 'package:farmer_mobile/features/auth/providers/auth_controller.dart';
+import 'package:farmer_mobile/features/orders/data/credit_plan.dart';
 import 'package:farmer_mobile/features/orders/data/order_models.dart';
 import 'package:farmer_mobile/features/orders/data/order_repository.dart';
 import 'package:farmer_mobile/features/products/data/catalog_repository.dart';
@@ -140,8 +141,19 @@ void main() {
         () async {
       expect(await credit.mine(), isNull);
       await fillCart();
-      final e = await _failure(() => orders.checkout(
+      final missing = await _failure(() => orders.checkout(
           settlementType: 'CREDIT', fulfillmentType: 'PICKUP'));
+      expect(missing.statusCode, 400);
+      final quote = await credit.quotePlans((await cart.get()).subtotal.toInt());
+      final e = await _failure(() => orders.checkout(
+          settlementType: 'CREDIT',
+          fulfillmentType: 'PICKUP',
+          creditPlan: CreditPlanChoice(
+            plan: CreditPlanType.endOfMonth,
+            installments: 1,
+            termsKey: quote.termsKey,
+            termsAccepted: true,
+          )));
       expect(e.statusCode, 422);
       expect(e.message, contains('chưa được cửa hàng cấp hạn mức'));
       // Đơn bị từ chối thì giỏ KHÔNG bị mất.

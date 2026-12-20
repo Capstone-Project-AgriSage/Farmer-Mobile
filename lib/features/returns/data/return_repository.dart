@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -15,6 +18,39 @@ class ReturnRepository {
 
   final Dio _dio;
 
+  // One upload per selected photo. A failed transfer leaves no cached response.
+  final _uploads = Expando<Future<String>>();
+  final _attempts = Expando<({String payload, String key})>();
+
+  Future<String> _proof(XFile photo) async {
+    final upload = _uploads[photo] ??= uploadEvidence(photo);
+    try {
+      return await upload;
+    } catch (_) {
+      if (identical(_uploads[photo], upload)) _uploads[photo] = null;
+      rethrow;
+    }
+  }
+
+  String _operation(XFile photo, String payload) {
+    final previous = _attempts[photo];
+    if (previous?.payload == payload) return previous!.key;
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex = bytes.map((n) => n.toRadixString(16).padLeft(2, '0')).join();
+    final key = [
+      hex.substring(0, 8),
+      hex.substring(8, 12),
+      hex.substring(12, 16),
+      hex.substring(16, 20),
+      hex.substring(20)
+    ].join('-');
+    _attempts[photo] = (payload: payload, key: key);
+    return key;
+  }
+
   static const pageSize = 20;
   static const maxTextLength = 1000;
   static const maxEvidenceBytes = 5 * 1024 * 1024;
@@ -26,7 +62,8 @@ class ReturnRepository {
           final res = await _dio.post<Map<String, dynamic>>(
             '/api/files/return-evidence',
             data: FormData.fromMap({
-              'file': await MultipartFile.fromFile(photo.path, filename: photo.name),
+              'file': await MultipartFile.fromFile(photo.path,
+                  filename: photo.name),
             }),
             options: Options(
               sendTimeout: AppConfig.uploadTimeout,
@@ -37,7 +74,8 @@ class ReturnRepository {
         },
         messages: {413: 'Ảnh quá lớn (tối đa 5 MB).'},
         map: (e) => e.statusCode == 400
-            ? e.withMessage('Ảnh chưa hợp lệ. Chỉ nhận ảnh JPEG, PNG hoặc WebP, tối đa 5 MB.')
+            ? e.withMessage(
+                'Ảnh chưa hợp lệ. Chỉ nhận ảnh JPEG, PNG hoặc WebP, tối đa 5 MB.')
             : e,
       );
 
@@ -65,18 +103,23 @@ class ReturnRepository {
       apiCall(
         () async {
           final n = note?.trim();
-          final evidenceImageUrl = evidencePhoto == null ? null : await uploadEvidence(evidencePhoto);
-          final res = await _dio.post<Map<String, dynamic>>(
-            '/api/me/returns',
-            data: {
-              'orderId': orderId,
-              'items': [for (final l in lines) l.toJson()],
-              if (n != null && n.isNotEmpty) 'note': n,
-              if (evidenceImageUrl != null) 'evidenceImageUrl': evidenceImageUrl,
-              'collectionMethod': collectionMethod,
-              if (collectionMethod == ReturnCollection.staffPickup) 'pickupAddressId': pickupAddressId,
-            },
-          );
+          final evidenceImageUrl =
+              evidencePhoto == null ? null : await _proof(evidencePhoto);
+          final payload = <String, dynamic>{
+            'orderId': orderId,
+            'items': [for (final l in lines) l.toJson()],
+            if (n != null && n.isNotEmpty) 'note': n,
+            if (evidenceImageUrl != null) 'evidenceImageUrl': evidenceImageUrl,
+            'collectionMethod': collectionMethod,
+            if (collectionMethod == ReturnCollection.staffPickup)
+              'pickupAddressId': pickupAddressId,
+          };
+          if (evidencePhoto != null) {
+            payload['operationKey'] =
+                _operation(evidencePhoto, jsonEncode(payload));
+          }
+          final res = await _dio.post<Map<String, dynamic>>('/api/me/returns',
+              data: payload);
           return ReturnDetail.fromJson(res.data!);
         },
         messages: {404: 'Không tìm thấy đơn hàng.'},
@@ -122,7 +165,8 @@ class ReturnRepository {
 
   Future<ReturnDetail> get(String id) => apiCall(
         () async {
-          final res = await _dio.get<Map<String, dynamic>>('/api/me/returns/$id');
+          final res =
+              await _dio.get<Map<String, dynamic>>('/api/me/returns/$id');
           return ReturnDetail.fromJson(res.data!);
         },
         messages: {404: 'Không tìm thấy yêu cầu trả hàng.'},
@@ -147,5 +191,5 @@ class ReturnRepository {
       );
 }
 
-final returnRepositoryProvider =
-    Provider<ReturnRepository>((ref) => ReturnRepository(ref.watch(dioProvider)));
+final returnRepositoryProvider = Provider<ReturnRepository>(
+    (ref) => ReturnRepository(ref.watch(dioProvider)));

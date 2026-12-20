@@ -246,6 +246,9 @@ void main() {
       expect(differenceText(10), 'Bạn trả thêm');
       expect(differenceText(-10), 'Cửa hàng hoàn lại cho bạn');
       expect(differenceText(0), 'Đổi ngang giá');
+      expect(differenceText(40000, onCredit: true), 'Hàng mới đắt hơn');
+      expect(differenceText(-60000, onCredit: true), 'Hàng mới rẻ hơn');
+      expect(differenceText(0, onCredit: true), 'Đổi ngang giá');
     });
 
     test('requestKey là UUID v4 và mỗi lần một khác', () {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/features/debt/data/debt_models.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_detail_screen.dart';
@@ -120,6 +121,8 @@ void main() {
       expect(find.byKey(const Key('debt_overdue_banner')), findsOneWidget);
       expect(find.textContaining('1.200.000 đ đã quá hạn'), findsOneWidget);
       expect(find.text('Quá hạn 4 ngày'), findsOneWidget);
+      expect(find.textContaining('trễ quá số ngày cửa hàng quy định'), findsOneWidget);
+      expect(find.textContaining('Trả xong phần này mới'), findsNothing);
     });
 
     testWidgets('hạn mức bị khoá: cảnh báo và còn mua chịu = 0', (tester) async {
@@ -129,6 +132,7 @@ void main() {
       });
 
       expect(find.text('Hạn mức đang tạm khoá'), findsOneWidget);
+      expect(find.textContaining('chưa được kích hoạt'), findsNothing);
       expect(textOf(tester, 'credit_available'), '0 đ');
     });
 
@@ -813,6 +817,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('repay_amount')), '2500000');
       await tester.pump();
       expect(h.debt.previews, isEmpty, reason: 'chưa hết thời gian chờ gõ');
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('repay_submit'))).onPressed, isNull);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
 
@@ -925,6 +930,15 @@ void main() {
       expect(find.byKey(const Key('repay_preview')), findsOneWidget);
     });
 
+    testWidgets('không mở payOS khi số tiền chưa phân bổ hết', (tester) async {
+      final h = await repay(tester, balance: 4000000);
+      await tester.tap(find.byKey(const Key('repay_full')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('repay_unallocated')), findsOneWidget);
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('repay_submit'))).onPressed, isNull);
+      expect(h.payments.calls, isEmpty);
+    });
+
     testWidgets('lỗi xem trước: Thử lại', (tester) async {
       final h = await repay(tester, route: '/debt/repay?amount=1000000');
       h.debt.previewError = _net;
@@ -932,6 +946,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Không kết nối được máy chủ'), findsOneWidget);
 
+      expect(tester.widget<ElevatedButton>(find.byKey(const Key('repay_submit'))).onPressed, isNull);
       h.debt.previewError = null;
       await tester.tap(find.text('Thử lại'));
       await tester.pumpAndSettle();
@@ -996,6 +1011,23 @@ void main() {
         expect(find.byKey(const Key('repay_amount')), findsNothing);
       });
 
+      testWidgets('hiện phân bổ chung, ẩn ngay khi thay đổi số tiền', (tester) async {
+        final h = await choose(tester);
+        h.debt.jointPreview = const AllocationPreview(
+          amount: 1900000, allocations: [], unallocatedAmount: 0,
+          toPrincipal: 1880000, toInterest: 20000, interestSaved: 7000,
+        );
+        await tester.tap(find.byKey(const Key('choose_full_early')));
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '300000');
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Trừ gốc 1.880.000 đ, trả lãi 20.000 đ'), findsOneWidget);
+        expect(find.textContaining('tiết kiệm 7.000 đ'), findsOneWidget);
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '1');
+        await tester.pump();
+        expect(find.textContaining('tiết kiệm 7.000 đ'), findsNothing);
+      });
+
       testWidgets('nhập từng khoản + Trả hết: tổng đúng, gửi đúng các khoản đã chọn', (tester) async {
         final h = await choose(tester);
 
@@ -1008,6 +1040,12 @@ void main() {
         expect(textOf(tester, 'choose_total'), '1.900.000 đ');
         expect(find.text('300.000 đ'), findsOneWidget, reason: 'đọc lại số vừa gõ, có dấu chấm');
         expect(find.text('Thanh toán 1.900.000 đ qua payOS'), findsOneWidget);
+
+        expect(tester.widget<ElevatedButton>(find.byKey(const Key('choose_submit'))).onPressed, isNull,
+            reason: 'Chờ đối soát phân bổ sau khi thay đổi số tiền');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        expect(tester.widget<ElevatedButton>(find.byKey(const Key('choose_submit'))).onPressed, isNotNull);
 
         await tester.tap(find.byKey(const Key('choose_submit')));
         await tester.pump();
@@ -1022,6 +1060,38 @@ void main() {
         final saved = h.container.read(pendingPaymentProvider);
         expect(saved?.choices, h.payments.lastDebtChoices,
             reason: 'nhớ các khoản để "Thanh toán lại" trừ đúng chỗ');
+      });
+
+      testWidgets('hai khoản: chờ, lỗi và lệch phân bổ đều khóa trả; thử lại đúng mới mở', (tester) async {
+        final h = await choose(tester);
+        final pending = Completer<AllocationPreview>();
+        h.debt.jointPending = pending;
+        await tester.enterText(find.byKey(const Key('choose_amount_early')), '500000');
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '300000');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump();
+        ElevatedButton button() => tester.widget<ElevatedButton>(find.byKey(const Key('choose_submit')));
+        expect(button().onPressed, isNull);
+        expect(find.byKey(const Key('choose_preview_pending')), findsOneWidget);
+        pending.completeError(_net);
+        await tester.pumpAndSettle();
+        expect(button().onPressed, isNull);
+        expect(h.payments.calls, isEmpty);
+
+        h.debt.jointPending = null;
+        h.debt.jointPreview = const AllocationPreview(amount: 800000, allocations: [], unallocatedAmount: 0);
+        await tester.tap(find.byKey(const Key('choose_preview_retry')));
+        await tester.pumpAndSettle();
+        expect(button().onPressed, isNull, reason: 'Tổng khớp nhưng thiếu dòng phân bổ vẫn phải chặn');
+
+        h.debt.jointPreview = null;
+        await tester.tap(find.byKey(const Key('choose_preview_retry')));
+        await tester.pumpAndSettle();
+        expect(button().onPressed, isNotNull);
+        await tester.enterText(find.byKey(const Key('choose_amount_late')), '400000');
+        await tester.pump();
+        expect(button().onPressed, isNull, reason: 'Đổi số tiền không được dùng kết quả cũ');
+        expect(h.payments.calls, isEmpty);
       });
 
       testWidgets('vượt số còn nợ của khoản: báo lỗi, khoá nút', (tester) async {

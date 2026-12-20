@@ -523,17 +523,27 @@ class _MoneySection extends StatelessWidget {
           InfoRow('Giá trị hàng nhận', formatVnd(detail.replacementAmount),
               valueKey: const Key('exchange_replacement_total')),
           InfoRow(
-            diff == null ? 'Tiền chênh lệch' : differenceText(diff),
+            detail.counterOutstanding != null
+                ? 'Chênh lệch ban đầu'
+                : diff == null
+                    ? 'Tiền chênh lệch'
+                    : differenceText(diff, onCredit: detail.onCredit),
             diff == null ? 'Chờ kiểm tra hàng' : formatVnd(diff.abs()),
             bold: true,
             valueKey: const Key('exchange_difference'),
           ),
+          if ((detail.counterOutstanding ?? 0) > 0)
+            InfoRow(
+              (diff ?? 0) > 0 ? 'Còn phải trả' : 'Chờ hoàn tiền',
+              formatVnd(detail.counterOutstanding!),
+              bold: true,
+            ),
           if (detail.status != ExchangeStatus.completed)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 'Tiền chênh lệch chính thức được tính sau khi cửa hàng kiểm tra hàng đổi lại. '
-                'Nếu bạn còn nợ, cửa hàng trừ vào công nợ trước.',
+                'Giá trị hàng thu hồi được dùng để bù vào hàng mới trước.',
                 style: AppTextStyles.caption.copyWith(color: AppColors.textMuted),
               ),
             ),

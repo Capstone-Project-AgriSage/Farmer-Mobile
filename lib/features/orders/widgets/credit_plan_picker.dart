@@ -29,9 +29,11 @@ class CreditPlanPicker extends StatelessWidget {
 
   String _summary(String plan, List<CreditPlanOption> options) {
     if (options.isEmpty) {
-      return plan == CreditPlanType.seasonEnd
-          ? 'Hiện chưa có vụ nào đang nhận đơn.'
-          : 'Đơn từ ${formatVnd(quote.minInstallmentPrincipal * 2)} mới trả góp được.';
+      if (plan == CreditPlanType.seasonEnd) return 'Hiện chưa có vụ nào đang nhận đơn.';
+      final counts = quote.plans.where((o) => o.plan == CreditPlanType.installments).map((o) => o.installments);
+      if (counts.isEmpty) return 'Chưa có kỳ hạn trả góp.';
+      final minimum = counts.reduce((a, b) => a < b ? a : b);
+      return 'Đơn từ ${formatVnd(quote.minInstallmentPrincipal * minimum)} mới trả góp được.';
     }
     if (plan == CreditPlanType.installments) {
       return 'Chia ${options.map((o) => o.installments).join(', ')} kỳ, mỗi tháng trả một kỳ.';
@@ -86,14 +88,14 @@ class CreditPlanPicker extends StatelessWidget {
   }
 
   List<String> _terms(String plan) {
-    final free = quote.interestFreeMonths == 1
-        ? 'Tháng đầu'
-        : '${quote.interestFreeMonths} tháng đầu';
+    final rateIntro = quote.interestFreeMonths == 0
+        ? 'Tính lãi từ tháng đầu với mức'
+        : 'Miễn lãi ${quote.interestFreeMonths} tháng đầu, sau đó lãi';
     return [
       if (plan == CreditPlanType.endOfMonth)
-        'Trả đúng hạn thì không mất lãi. Nhận hàng từ ngày 21 thì hạn trả là cuối tháng sau.'
+        'Trả đúng hạn thì không mất lãi. Nhận hàng sau ngày ${quote.cutoffDay} thì hạn trả là cuối tháng sau.'
       else ...[
-        '$free không tính lãi. Các tháng sau lãi ${formatRate(quote.monthlyInterestRate)} một tháng trên tiền hàng còn nợ'
+        '$rateIntro ${formatRate(quote.monthlyInterestRate)} một tháng trên tiền hàng còn nợ'
             '${plan == CreditPlanType.installments ? ', cộng lại rồi chia đều cho các tháng tính lãi.' : '.'}',
         'Lãi tính theo tháng: tháng nào đã bắt đầu thì tính trọn tháng đó.',
         if (plan == CreditPlanType.seasonEnd)

@@ -6,6 +6,7 @@
 // có lỗi tràn layout với font thật ở cả khung 390px và 320px.
 import 'dart:io';
 
+import 'package:farmer_mobile/features/ai_doctor/data/diagnosis_repository.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/features/returns/data/return_models.dart';
 import 'package:flutter/material.dart';
@@ -43,9 +44,9 @@ void main() {
       h.returns.returnables['o1'] = returnableOf();
       h.returns.list0 = [
         returnSummaryOf('a', status: 'REQUESTED', total: 780000),
-        returnSummaryOf('b', status: 'APPROVED', total: 1560000),
+        returnSummaryOf('b', status: 'APPROVED', total: 780000),
         returnSummaryOf('c', status: 'COMPLETED', total: 800000),
-        returnSummaryOf('d', status: 'REJECTED', total: 500000),
+        returnSummaryOf('d', status: 'REJECTED', total: 780000),
       ];
       h.returns.details['a'] = returnOf('a', note: 'Bao bị rách, lúa lẫn nhiều tạp chất');
       h.returns.details['b'] = returnOf('b', status: 'APPROVED');
@@ -70,8 +71,11 @@ void main() {
             pickupAttemptJson('FAILED', id: 'p2', name: 'Trần Văn Bình', failureReason: 'Khách vắng nhà, gọi không nghe máy'),
             pickupAttemptJson('CANCELLED', id: 'p1', name: 'Lê Thị Hoa', cancelReason: 'Đổi nhân viên đi lấy hàng.'),
           ])));
+      final sample = File('assets/images/crops/rice.png').absolute;
+      h.photos.next = PickedPhoto(path: sample.path, name: 'rice-sample.png', sizeBytes: sample.lengthSync());
       setup?.call(h);
       await h.pump(tester, initial: route);
+      await tester.runAsync(() => precacheImage(FileImage(sample), tester.element(find.byType(MaterialApp))));
       tester.view.physicalSize = Size(width * 2, 844 * 2);
       tester.view.devicePixelRatio = 2.0;
       await tester.pumpAndSettle();
@@ -99,7 +103,15 @@ void main() {
         await shoot(tester, '${tag}_ret_request_no_reason');
         await tester.tap(find.byKey(const Key('ret_reason_oi1')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Hư hỏng khi vận chuyển').last);
+        await tester.tap(find.text('Sản phẩm bị hư hỏng').last);
+        await tester.pumpAndSettle();
+        final gallery = find.byKey(const Key('ret_evidence_gallery'));
+        await Scrollable.ensureVisible(tester.element(gallery), alignment: 0.5);
+        await tester.pumpAndSettle();
+        await tester.tap(gallery);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.byKey(const Key('ret_note')), 150,
+            scrollable: find.byType(Scrollable).first);
         await tester.pumpAndSettle();
         await tester.enterText(find.byKey(const Key('ret_note')), 'Bao bị rách khi giao');
         await tester.pump();
@@ -109,6 +121,10 @@ void main() {
             message: 'Số lượng trả vượt quá số lượng có thể trả. Vui lòng tải lại và chọn lại.');
         await tester.ensureVisible(find.byKey(const Key('ret_submit')));
         await tester.tap(find.byKey(const Key('ret_submit')));
+        await tester.pumpAndSettle();
+        expect(h.returns.lastCreate, isNotNull);
+        expect(find.text((h.returns.createError! as ApiException).message), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('ret_error')));
         await tester.pumpAndSettle();
         await shoot(tester, '${tag}_ret_request_error');
       });

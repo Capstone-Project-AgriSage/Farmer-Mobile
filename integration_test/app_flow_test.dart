@@ -127,14 +127,40 @@ void main() {
     }
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     try {
+      // Local keeps the anonymous Development inbox closed. Read the same
+      // persisted simulated SMS through the existing authenticated Admin API.
+      const admin = String.fromEnvironment('E2E_ADMIN_IDENTIFIER');
+      String? adminToken;
+      if (admin.isNotEmpty) {
+        final anonymous = await client.getUrl(base.resolve('/api/dev/sms-outbox'));
+        final inbox = await anonymous.close();
+        expect(inbox.statusCode, 404, reason: 'Local must keep the anonymous Development SMS inbox closed');
+        await inbox.drain<void>();
+        const adminPassword = String.fromEnvironment('LOCAL_DEMO_PASSWORD');
+        expect(adminPassword, isNotEmpty);
+        final login = await client.postUrl(base.resolve('/api/auth/login'));
+        login.headers.contentType = ContentType.json;
+        login.write(jsonEncode({'identifier': admin, 'password': adminPassword}));
+        final response = await login.close();
+        expect(response.statusCode, 200, reason: 'Local Admin SMS reader login');
+        final body = jsonDecode(await response.transform(utf8.decoder).join()) as Map;
+        adminToken = body['accessToken'] as String;
+      }
       for (var i = 0; i < 20; i++) {
         await t.pump(const Duration(milliseconds: 500));
-        final req = await client.getUrl(base.resolve('/api/dev/sms-outbox'));
+        final uri = adminToken == null
+            ? base.resolve('/api/dev/sms-outbox')
+            : base.resolve('/api/admin/system-messages').replace(queryParameters: {
+                'phone': phone.substring(1), 'page': '1', 'pageSize': '100',
+              });
+        final req = await client.getUrl(uri);
+        if (adminToken != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $adminToken');
         final res = await req.close().timeout(const Duration(seconds: 5));
         if (res.statusCode != 200) {
           throw TestFailure('Hộp thư SMS Development chưa bật.');
         }
-        final messages = jsonDecode(await res.transform(utf8.decoder).join()) as List;
+        final payload = jsonDecode(await res.transform(utf8.decoder).join());
+        final messages = (adminToken == null ? payload : payload['items']) as List;
         for (final msg in messages) {
           final destination = msg['destination'];
           if (destination != phone && destination != '+84${phone.substring(1)}') continue;
@@ -174,6 +200,7 @@ void main() {
     final name = 'TEST Mobile E2E $suffix';
     const password = 'Test@12345678';
 
+    await (await SharedPreferences.getInstance()).clear();
     await const FlutterSecureStorage().deleteAll();
     if (screenshots) await binding.convertFlutterSurfaceToImage();
     await launch(tester);
@@ -366,6 +393,7 @@ void main() {
     const password = 'Test@12345678';
     const newPassword = 'Test@87654321';
 
+    await (await SharedPreferences.getInstance()).clear();
     await const FlutterSecureStorage().deleteAll();
     if (screenshots) await binding.convertFlutterSurfaceToImage();
     await launch(tester, key: 'second');

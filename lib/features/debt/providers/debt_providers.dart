@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/session_provider.dart';
@@ -63,6 +65,13 @@ final allocationPreviewProvider = FutureProvider.autoDispose
         (ref, amount) => ref.watch(debtRepositoryProvider).preview(amount.toDouble()));
 
 /// Trả bớt một khoản nợ thì bớt được bao nhiêu lãi. Chờ người dùng ngừng gõ một chút rồi mới hỏi.
+final selectedPreviewProvider = FutureProvider.autoDispose
+    .family<AllocationPreview, String>((ref, key) async {
+  final parts = Map<String, int>.from(jsonDecode(key) as Map);
+  final total = parts.values.fold<int>(0, (sum, value) => sum + value);
+  return ref.watch(debtRepositoryProvider).previewParts(total.toDouble(), parts);
+});
+
 final prepayPreviewProvider = FutureProvider.autoDispose
     .family<DebtPrepayPreview, ({String entryId, int amount})>((ref, key) async {
   var disposed = false;
