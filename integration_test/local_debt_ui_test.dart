@@ -6,19 +6,26 @@ import 'package:farmer_mobile/features/auth/widgets/auth_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  const stage =
+      String.fromEnvironment('LOCAL_DEBT_STAGE', defaultValue: 'allocation');
   testWidgets(
-      'Local farmer signs in and checks a multi-entry payment without submitting',
+      stage == 'overdue'
+          ? 'Local overdue debt blocks credit checkout and opens repayment without posting'
+          : 'Local farmer signs in and checks a multi-entry payment without submitting',
       (t) async {
+    expect(['allocation', 'overdue'], contains(stage));
     expect(AppConfig.apiBaseUrl, 'http://10.0.2.2:50950');
     const secret = String.fromEnvironment('LOCAL_DEMO_PASSWORD');
     expect(secret.isNotEmpty, true);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.clear(); // A previous emulator run must not supply a token or a half-finished payment.
+    await prefs
+        .clear(); // A previous emulator run must not supply a token or a half-finished payment.
     await TokenStorage().clear();
     await t.pumpWidget(ProviderScope(overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
@@ -30,7 +37,8 @@ void main() {
         await t.pump(const Duration(milliseconds: 250));
       }
       if (target.evaluate().isEmpty) {
-        debugPrint('Visible labels at timeout: ${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().where((s) => s != secret).join(" | ")}');
+        debugPrint(
+            'Visible labels at timeout: ${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().where((s) => s != secret).join(" | ")}');
       }
       expect(target, findsWidgets);
       await t.pump(const Duration(milliseconds: 600));
@@ -60,6 +68,36 @@ void main() {
     await wait(key('home_greeting'));
     await tap(key('home_qa_debt'));
     await wait(key('debt_balance'));
+    if (stage == 'overdue') {
+      expect(t.widget<Text>(key('debt_balance')).data, '600.000 đ');
+      await wait(key('debt_overdue_banner'));
+      expect(
+          find.descendant(
+              of: key('debt_overdue_banner'),
+              matching: find.textContaining('600.000 đ')),
+          findsWidgets);
+      const product = String.fromEnvironment('LOCAL_PRODUCT');
+      const pack = String.fromEnvironment('LOCAL_PACK');
+      expect(product, isNotEmpty);
+      expect(pack, isNotEmpty);
+      GoRouter.of(t.element(key('debt_balance'))).go('/products/$product');
+      await tap(key('pack_$pack'));
+      await tap(key('buy_now'));
+      await wait(key('checkout_total'));
+      await wait(key('credit_pay_overdue'));
+      expect(find.textContaining('600.000 đ nợ quá hạn'), findsWidgets);
+      await tap(key('opt_credit'));
+      expect(key('credit_plan_picker'), findsNothing);
+      await tap(key('order_agree'));
+      expect(
+          t.widget<ElevatedButton>(key('checkout_submit')).onPressed, isNotNull,
+          reason: 'Full payment remains available; credit is blocked');
+      await tap(key('credit_pay_overdue'));
+      await wait(key('repay_amount'));
+      expect(find.text('Tổng nợ hiện tại'), findsWidgets);
+      debugPrint('LOCAL_OVERDUE_READ_ONLY_COMPLETE');
+      return;
+    }
     expect(find.textContaining('3.600.000'), findsWidgets);
     await tap(key('debt_repay'));
     await tap(key('repay_amount'));

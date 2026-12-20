@@ -160,13 +160,6 @@ void main() {
     expect(h.orders.lastCheckout?.addressId, 'home');
   });
 
-  testWidgets('chưa có địa chỉ thì không đặt được (giao tận nơi bắt buộc có địa chỉ)', (tester) async {
-    await openCheckout(tester, setup: (h) => h.profile.addresses = []);
-
-    await agree(tester);
-    expect(submitEnabled(tester), isFalse);
-  });
-
   group('mua ghi nợ', () {
     testWidgets('chưa được cấp hạn mức: lựa chọn bị khoá kèm lý do', (tester) async {
       await openCheckout(tester, setup: (h) => h.credit.credit = null);

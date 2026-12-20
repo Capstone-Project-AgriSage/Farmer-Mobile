@@ -3,6 +3,7 @@ import 'package:farmer_mobile/core/config/app_config.dart';
 import 'package:farmer_mobile/core/network/token_storage.dart';
 import 'package:farmer_mobile/core/storage/app_prefs.dart';
 import 'package:farmer_mobile/features/auth/widgets/auth_widgets.dart';
+import 'package:farmer_mobile/features/orders/widgets/payment_schedule.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,8 @@ void main() {
   const stage = String.fromEnvironment('LOCAL_DEBT_STAGE');
   testWidgets('Local debt lifecycle: $stage', (t) async {
     expect(AppConfig.apiBaseUrl, 'http://10.0.2.2:50950');
-    expect(['request', 'approved-dispute', 'verify-keep'], contains(stage));
+    expect(['request', 'approved-dispute', 'verify-keep', 'rescheduled'],
+        contains(stage));
     const secret = String.fromEnvironment('LOCAL_DEMO_PASSWORD');
     const id = String.fromEnvironment('LOCAL_DEBT_ID');
     expect(secret, isNotEmpty);
@@ -48,7 +50,10 @@ void main() {
 
     Future<void> reveal(Finder target) async {
       if (target.evaluate().isEmpty) {
-        t.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+        t
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position
+            .jumpTo(0);
         await t.pump(const Duration(milliseconds: 250));
       }
       for (var i = 0; i < 12 && target.evaluate().isEmpty; i++) {
@@ -71,6 +76,34 @@ void main() {
     await t.enterText(key('login_password'), secret);
     await tap(find.byType(AuthSubmitButton));
     await wait(key('home_greeting'));
+    if (stage == 'rescheduled') {
+      const order = String.fromEnvironment('LOCAL_INSTALLMENT_ORDER');
+      const firstDue = String.fromEnvironment('LOCAL_EXPECTED_DUE');
+      const expectedInterest = int.fromEnvironment('LOCAL_SCHEDULE_INTEREST');
+      expect(order, isNotEmpty);
+      expect(firstDue, isNotEmpty);
+      GoRouter.of(t.element(key('home_greeting'))).go('/orders/$order');
+      await wait(key('order_number'));
+      await reveal(key('order_credit_plan'));
+      await wait(find.byType(PaymentSchedule));
+      final rows = t.widget<PaymentSchedule>(find.byType(PaymentSchedule)).rows;
+      expect(rows, hasLength(3));
+      final first = DateTime.parse(firstDue);
+      for (var i = 0; i < rows.length; i++) {
+        expect(rows[i].number, i + 1);
+        expect(
+            rows[i].dueDate, DateTime(first.year, first.month + i, first.day));
+        expect(rows[i].principal, 200000);
+      }
+      expect(rows.fold<double>(0, (sum, row) => sum + row.interest),
+          expectedInterest);
+      await reveal(key('schedule_total'));
+      expect(
+          find.descendant(
+              of: key('schedule_total'), matching: find.text('606.000 đ')),
+          findsOneWidget);
+      return;
+    }
     GoRouter.of(t.element(key('home_greeting'))).go('/debt/$id');
     await wait(key('debt_amount'));
     expect(t.widget<Text>(key('debt_amount')).data, '600.000 đ');
@@ -92,8 +125,11 @@ void main() {
       final due = DateTime.parse(expectedDue);
       final dueLabel = '${due.day.toString().padLeft(2, '0')}/'
           '${due.month.toString().padLeft(2, '0')}/${due.year}';
-      expect(find.descendant(of: key('extension_approved'),
-          matching: find.textContaining(dueLabel)), findsWidgets);
+      expect(
+          find.descendant(
+              of: key('extension_approved'),
+              matching: find.textContaining(dueLabel)),
+          findsWidgets);
       if (stage == 'approved-dispute') {
         await reveal(key('debt_dispute'));
         await tap(key('debt_dispute'));

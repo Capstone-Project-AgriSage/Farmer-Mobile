@@ -1,0 +1,9 @@
+{
+  "kind": "flutter",
+  "smoke": ["test/core/utils/money_test.dart", "test/features/orders/checkout_screen_test.dart", "test/features/payment/payos_url_test.dart"],
+  "dependencies": {
+    "credit": ["test/features/orders/checkout_screen_test.dart", "test/features/payment/payment_screens_test.dart", "test/router/checkout_repay_route_test.dart"],
+    "returns": ["test/features/exchanges/exchange_at_home_test.dart", "test/features/payment/payment_screens_test.dart"]
+  },
+  "external": "LIVE_API tests and coordinated Android stages require a loopback API and isolated fixtures. Supabase/provider writes remain prohibited. Golden failures remain FAIL until reviewed; no automatic baseline updates."
+}
