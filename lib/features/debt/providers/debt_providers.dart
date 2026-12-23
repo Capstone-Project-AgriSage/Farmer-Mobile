@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import '../../orders/providers/order_providers.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +15,77 @@ import '../data/debt_repository.dart';
 final debtAccountProvider = FutureProvider.autoDispose<DebtAccount?>((ref) {
   ref.watch(sessionProvider.select((s) => s.user?.id));
   return ref.watch(debtRepositoryProvider).account();
+});
+
+// A receipt recorded at the store never goes through this phone's payment
+// controller. Share one foreground balance check across the debt routes.
+final debtSyncProvider = Provider.autoDispose<void>((ref) {
+  ref.watch(sessionProvider.select((s) => s.user?.id));
+  ref.listen(debtAccountProvider, (_, __) {});
+  var disposed = false;
+  var busy = false;
+
+  Future<void> check() async {
+    if (busy || disposed ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final snapshot = ref.read(debtAccountProvider);
+    if (snapshot.isLoading) return;
+    busy = true;
+    try {
+      final fresh = await ref.read(debtRepositoryProvider).account();
+      if (disposed || !identical(snapshot, ref.read(debtAccountProvider))) return;
+      final old = snapshot.valueOrNull;
+      if (!snapshot.hasError &&
+          old?.currentBalance == fresh?.currentBalance &&
+          old?.overdueAmount == fresh?.overdueAmount &&
+          old?.openEntryCount == fresh?.openEntryCount &&
+          old?.oldestDueDate == fresh?.oldestDueDate &&
+          old?.status == fresh?.status) {
+        return;
+      }
+      ref
+        ..invalidate(debtAccountProvider)
+        ..invalidate(myCreditProvider)
+        ..invalidate(upcomingDebtsProvider)
+        ..invalidate(openDebtEntriesProvider)
+        ..invalidate(orderDebtsProvider)
+        ..invalidate(debtEntryProvider)
+        ..invalidate(debtExtensionProvider)
+        ..invalidate(myDebtEntriesProvider)
+        ..invalidate(debtRepaymentsProvider)
+        ..invalidate(allocationPreviewProvider)
+        ..invalidate(selectedPreviewProvider)
+        ..invalidate(prepayPreviewProvider);
+    } on ApiException {
+      // Keep the last usable snapshot during a temporary loss of connectivity.
+    } finally {
+      busy = false;
+    }
+  }
+
+  Timer? timer;
+  AppLifecycleListener? lifecycle;
+  void start() {
+    timer = Timer.periodic(const Duration(seconds: 8), (_) => check());
+    lifecycle = AppLifecycleListener(onResume: check);
+  }
+
+  void stop() {
+    timer?.cancel();
+    lifecycle?.dispose();
+    timer = null;
+    lifecycle = null;
+  }
+
+  start();
+  ref.onCancel(stop);
+  ref.onResume(start);
+  ref.onDispose(() {
+    disposed = true;
+    stop();
+  });
 });
 
 /// Có khoản nợ quá hạn không (chấm đỏ ở tab Công nợ). Lỗi/đang tải = không báo.

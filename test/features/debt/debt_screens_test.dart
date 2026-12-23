@@ -99,6 +99,37 @@ void main() {
       expect(usage.value, closeTo(0.34, 0.001), reason: '(đang nợ + đang giữ) / hạn mức');
     });
 
+    testWidgets('Thu tại quầy khi đang mở sổ, lỗi mạng tạm thời giữ số cũ rồi tự cập nhật', (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final h = await open(tester, '/debt', setup: (h) {
+        h.credit.credit = creditOf(available: 7000000);
+        h.debt.account0 = accountOf(balance: 3000000, open: 1);
+      });
+      expect(textOf(tester, 'debt_balance'), '3.000.000 đ');
+      h.debt.accountError = _net;
+      await tester.pump(const Duration(seconds: 8));
+      expect(textOf(tester, 'debt_balance'), '3.000.000 đ');
+      h.debt.accountError = null;
+      h.credit.credit = creditOf(available: 7250000);
+      h.debt.account0 = accountOf(balance: 2750000, open: 1);
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'debt_balance'), '2.750.000 đ');
+      expect(textOf(tester, 'credit_available'), '7.250.000 đ');
+    });
+
+    testWidgets('Lãi vẫn phải thu nhưng không chiếm hạn mức gốc', (tester) async {
+      await open(tester, '/debt', setup: (h) {
+        h.credit.credit = creditOf(available: 6600000, reserved: 400000);
+        h.debt.account0 = accountOf(balance: 3100000, open: 1);
+        seed(h, [entryOf('a', due: DateTime(2026, 10, 25))]);
+      });
+      expect(textOf(tester, 'credit_owing'), '3.100.000 đ');
+      final usage = tester.widget<LinearProgressIndicator>(
+          find.descendant(of: find.byKey(const Key('credit_usage')), matching: find.byType(LinearProgressIndicator)));
+      expect(usage.value, closeTo(0.34, 0.001));
+    });
+
     test('đọc reservedCredit từ API', () {
       final c = CreditSummary.fromJson({
         'status': 'ACTIVE',
@@ -134,6 +165,9 @@ void main() {
       expect(find.text('Hạn mức đang tạm khoá'), findsOneWidget);
       expect(find.textContaining('chưa được kích hoạt'), findsNothing);
       expect(textOf(tester, 'credit_available'), '0 đ');
+      final usage = tester.widget<LinearProgressIndicator>(
+          find.descendant(of: find.byKey(const Key('credit_usage')), matching: find.byType(LinearProgressIndicator)));
+      expect(usage.value, 0);
     });
 
     testWidgets('không còn nợ: ẩn nút Trả nợ, báo không có khoản nào', (tester) async {

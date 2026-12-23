@@ -42,6 +42,7 @@ class _DebtHistoryScreenState extends ConsumerState<DebtHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(debtSyncProvider);
     final state = ref.watch(debtRepaymentsProvider);
     final notifier = ref.read(debtRepaymentsProvider.notifier);
 

@@ -31,6 +31,7 @@ class DebtOverviewScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(debtSyncProvider);
     final credit = ref.watch(myCreditProvider);
     final account = ref.watch(debtAccountProvider);
 
@@ -113,8 +114,11 @@ class _CreditCard extends StatelessWidget {
     // Dư nợ lấy từ sổ nợ nếu có (chính xác hơn), không thì từ hồ sơ tín dụng.
     final owing = debt?.currentBalance ?? credit.outstanding;
     // Thanh tính cả phần đang giữ cho đơn chưa giao, như bản web, để khớp với "Còn khả dụng".
+    final usedAmount = owing == 0
+        ? credit.reserved
+        : credit.creditLimit - credit.availableCredit;
     final used = credit.creditLimit > 0
-        ? ((owing + credit.reserved) / credit.creditLimit).clamp(0.0, 1.0)
+        ? (usedAmount / credit.creditLimit).clamp(0.0, 1.0)
         : 0.0;
     return Container(
       key: const Key('credit_card'),

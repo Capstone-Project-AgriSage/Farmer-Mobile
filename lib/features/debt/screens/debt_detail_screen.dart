@@ -86,6 +86,7 @@ class _DebtDetailScreenState extends ConsumerState<DebtDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(debtSyncProvider);
     final entry = ref.watch(debtEntryProvider(widget.debtId));
 
     return Scaffold(

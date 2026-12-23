@@ -41,6 +41,7 @@ class _DebtListScreenState extends ConsumerState<DebtListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(debtSyncProvider);
     final state = ref.watch(myDebtEntriesProvider);
     final notifier = ref.read(myDebtEntriesProvider.notifier);
 
