@@ -148,7 +148,7 @@ void main() {
     test('upcoming: gộp các trạng thái chưa trả, khoản mới phát sinh lên đầu, cắt đúng số lượng', () async {
       use((o) {
         final status = o.queryParameters['status'];
-        if (status == 'ADJUSTED') return jsonBody(200, pageOf([]));
+        if (status == null || status == 'ADJUSTED') return jsonBody(200, pageOf([]));
         final created = {
           'OPEN': '2026-12-10T02:00:00Z',
           'PARTIALLY_PAID': '2026-10-01T02:00:00Z',
@@ -162,8 +162,32 @@ void main() {
       });
 
       final r = await repo.upcoming(limit: 2);
-      expect(adapter.requests.length, 4);
+      expect(adapter.requests.length, 5);
       expect(r.map((e) => e.id), ['x-OPEN', 'x-DISPUTED']);
+    });
+
+    test('upcoming: khoản quá hạn đứng đầu, trễ lâu nhất trước, dù là khoản cũ ngoài các khoản mới nhất', () async {
+      Map<String, dynamic> late(String id, String due) =>
+          {...itemJson(id), 'createdAt': '2026-10-01T02:00:00Z', 'dueDate': due, 'isOverdue': true};
+      use((o) => jsonBody(200, pageOf([
+            if (o.queryParameters['overdueOnly'] == true) ...[
+              late('tre-lau', '2026-11-20'),
+              late('tre-it', '2026-12-20'),
+            ],
+            if (o.queryParameters['status'] == 'OPEN') ...[
+              {...itemJson('moi'), 'createdAt': '2026-12-15T02:00:00Z', 'dueDate': '2027-04-14'},
+              {...itemJson('moi-2'), 'createdAt': '2026-12-14T02:00:00Z', 'dueDate': '2027-01-15'},
+              // Có ở cả hai lần hỏi: chỉ hiện một lần.
+              late('tre-it', '2026-12-20'),
+            ],
+          ])));
+
+      expect((await repo.upcoming(limit: 3)).map((e) => e.id), ['tre-lau', 'tre-it', 'moi']);
+      expect((await repo.upcoming()).map((e) => e.id), ['tre-lau', 'tre-it', 'moi', 'moi-2']);
+
+      final asked = adapter.requests.firstWhere((o) => o.queryParameters['overdueOnly'] == true);
+      expect(asked.queryParameters['sortBy'], 'DueDate');
+      expect(asked.queryParameters['descending'], false);
     });
 
     test('upcoming: các kỳ của một lần mua ghi nợ cùng lúc, kỳ đến hạn trước đứng trước', () async {
@@ -204,7 +228,7 @@ void main() {
       // Như dữ liệu thật ngày 11/12: khoản 2.400.000 đ được cửa hàng giảm còn 1.200.000 đ (ADJUSTED),
       // và bị bỏ sót khỏi "Khoản nợ cần trả" dù vẫn nằm trong tổng nợ.
       use((o) {
-        final status = o.queryParameters['status'] as String;
+        final status = o.queryParameters['status'] as String?;
         return jsonBody(200, pageOf([
           if (status == 'OPEN') {...itemJson('moi'), 'createdAt': '2026-12-11T02:57:00Z'},
           if (status == 'ADJUSTED') ...[
