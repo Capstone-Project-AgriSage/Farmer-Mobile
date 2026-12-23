@@ -128,10 +128,17 @@ class DebtEntryCard extends StatelessWidget {
                               style: AppTextStyles.labelLarge),
                           if (entry.orderNumber != null) ...[
                             const SizedBox(height: 2),
-                            Text(
-                                'Đơn hàng ${entry.orderNumber}${plan == null ? '' : ' · $plan'}',
+                            Text('Đơn hàng ${entry.orderNumber}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.bodySmall
+                                    .copyWith(color: AppColors.textMuted)),
+                          ],
+                          // Dòng riêng: ghép chung với mã đơn thì tên cách trả bị cắt trên điện thoại.
+                          if (plan != null) ...[
+                            const SizedBox(height: 2),
+                            Text(plan,
+                                key: const Key('debt_entry_plan'),
                                 style: AppTextStyles.bodySmall
                                     .copyWith(color: AppColors.textMuted)),
                           ],

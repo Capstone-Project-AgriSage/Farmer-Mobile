@@ -126,7 +126,10 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
   Widget build(BuildContext context) {
     // Bàn phím mở: khung của sheet giới hạn chiều cao, SizedBox tự thấp lại (có test).
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      // useSafeArea của bảng trượt không chừa cạnh dưới, nên tự chừa thanh điều hướng của máy.
+      padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom +
+              MediaQuery.paddingOf(context).bottom),
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.85,
         child: _product == null ? _list() : _packagingStep(_product!),
