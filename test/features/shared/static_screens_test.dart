@@ -8,6 +8,14 @@ import 'package:go_router/go_router.dart';
 import '../../helpers/app_harness.dart';
 
 void main() {
+  testWidgets('màn Tài khoản không có mục Cài đặt thông báo (chưa có API)', (tester) async {
+    final h = AppHarness()..signIn();
+    await h.pump(tester, initial: '/profile');
+    await tester.pumpAndSettle();
+    expect(find.text('Thiết bị đăng nhập', skipOffstage: false), findsOneWidget);
+    expect(find.text('Cài đặt thông báo', skipOffstage: false), findsNothing);
+  });
+
   group('Cài đặt thông báo (chưa có API) → Sắp ra mắt', () {
     testWidgets('nói rõ thay vì hiện các công tắc không có tác dụng', (tester) async {
       final h = AppHarness()..signIn();
