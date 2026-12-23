@@ -717,8 +717,14 @@ class _ExtensionSheetState extends State<_ExtensionSheet> {
   Widget build(BuildContext context) {
     final d = widget.entry;
     return Padding(
+      // Chừa bàn phím và cả thanh điều hướng của máy, để không che nút Gửi yêu cầu.
       padding: EdgeInsets.fromLTRB(
-          20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+          20,
+          0,
+          20,
+          20 +
+              MediaQuery.viewInsetsOf(context).bottom +
+              MediaQuery.paddingOf(context).bottom),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

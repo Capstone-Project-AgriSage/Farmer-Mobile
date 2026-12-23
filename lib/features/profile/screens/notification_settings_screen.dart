@@ -4,6 +4,7 @@ import '../../../shared/widgets/coming_soon_view.dart';
 
 /// Tuỳ chọn bật/tắt từng loại thông báo: backend chưa có API lưu cài đặt, nên
 /// màn này nói rõ thay vì hiện các công tắc không có tác dụng.
+/// Mục này đang ẩn khỏi màn Tài khoản (2026-12-23) cho tới khi có API.
 class NotificationSettingsScreen extends StatelessWidget {
   const NotificationSettingsScreen({super.key});
 

@@ -44,6 +44,23 @@ class DebtRepository {
     String? status,
     String? orderId,
   }) =>
+      // Mọi bộ lọc: khoản mới phát sinh lên đầu, để bác thấy ngay khoản vừa mua.
+      _entries(
+          page: page,
+          size: size,
+          status: status,
+          orderId: orderId,
+          sortBy: 'CreatedAt',
+          descending: true);
+
+  Future<PagedResult<DebtEntrySummary>> _entries({
+    int page = 1,
+    required int size,
+    String? status,
+    String? orderId,
+    required String sortBy,
+    required bool descending,
+  }) =>
       apiCall(() async {
         final overdue = status == DebtStatus.overdueFilter;
         final res = await _dio.get<Map<String, dynamic>>(
@@ -53,9 +70,8 @@ class DebtRepository {
             'pageSize': size,
             if (overdue) 'overdueOnly': true else 'status': status,
             'orderId': orderId,
-            // Mọi bộ lọc: khoản mới phát sinh lên đầu, để bác thấy ngay khoản vừa mua.
-            'sortBy': 'CreatedAt',
-            'descending': true,
+            'sortBy': sortBy,
+            'descending': descending,
           }),
         );
         return PagedResult.fromJson(res.data!, DebtEntrySummary.fromJson);
@@ -70,16 +86,30 @@ class DebtRepository {
     DebtStatus.adjusted,
   ];
 
-  /// Vài khoản nợ chưa trả mới phát sinh nhất, cho màn tổng quan.
+  /// Vài khoản nợ chưa trả cho màn tổng quan: khoản quá hạn trước (trễ lâu nhất lên đầu),
+  /// rồi tới khoản mới phát sinh. Khoản quá hạn được hỏi riêng: nó thường là khoản cũ, nên
+  /// người có nhiều khoản nợ sẽ không thấy nó trong vài khoản mới nhất.
   Future<List<DebtEntrySummary>> upcoming({int limit = 5}) async {
     final pages = await Future.wait([
+      _entries(
+          size: limit,
+          status: DebtStatus.overdueFilter,
+          sortBy: 'DueDate',
+          descending: false),
       for (final s in unpaidStatuses) entries(size: limit, status: s),
     ]);
-    final all = [
+    // Khoản quá hạn có mặt ở cả hai lần hỏi: chỉ giữ một.
+    final all = {
       for (final p in pages)
         for (final e in p.items)
-          if (!e.isClosed) e,
-    ]..sort((a, b) {
+          if (!e.isClosed) e.id: e,
+    }.values.toList()
+      ..sort((a, b) {
+        if (a.isOverdue != b.isOverdue) return a.isOverdue ? -1 : 1;
+        if (a.isOverdue) {
+          final byDue = a.dueDate.compareTo(b.dueDate);
+          if (byDue != 0) return byDue;
+        }
         // Các kỳ của một lần mua ghi nợ cùng lúc: kỳ đến hạn trước đứng trước.
         final byCreated = b.createdAt.compareTo(a.createdAt);
         return byCreated != 0 ? byCreated : a.dueDate.compareTo(b.dueDate);

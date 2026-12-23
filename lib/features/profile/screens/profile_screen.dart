@@ -107,7 +107,6 @@ class ProfileScreen extends ConsumerWidget {
                         _buildTile(Icons.swap_horiz_rounded, 'Yêu cầu đổi hàng', () => context.push('/exchanges')),
                         _buildTile(Icons.lock_outline, 'Đổi mật khẩu', () => context.push('/profile/password')),
                         _buildTile(Icons.devices_outlined, 'Thiết bị đăng nhập', () => context.push(AppRoutes.sessions)),
-                        _buildTile(Icons.notifications_outlined, 'Cài đặt thông báo', () => context.push('/profile/notifications')),
                         if (user != null && user.phoneNumber != null && !user.phoneVerified)
                           _buildTile(Icons.sms_outlined, 'Xác minh số điện thoại', () => context.push('${AppRoutes.otpVerify}?channel=phone&to=${Uri.encodeQueryComponent(user.phoneNumber!)}')),
                         if (user != null && user.email != null && !user.emailVerified)

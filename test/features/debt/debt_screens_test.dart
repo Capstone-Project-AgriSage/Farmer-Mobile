@@ -329,7 +329,8 @@ void main() {
           ]));
       expect(find.text('Kỳ 1/6'), findsOneWidget);
       expect(find.text('Kỳ 2/6'), findsOneWidget);
-      expect(find.text('Đơn hàng DH-x · Trả góp 6 kỳ'), findsNWidgets(2));
+      expect(find.text('Đơn hàng DH-x'), findsNWidgets(2));
+      expect(find.text('Trả góp 6 kỳ'), findsNWidgets(2));
       expect(find.text('1.691.666 đ'), findsOneWidget);
       expect(textOf(tester, 'debt_entry_interest'), 'Tiền hàng 1.666.666 đ, lãi trả trễ 25.000 đ');
       expect(textOf(tester, 'debt_entry_upcoming'),
@@ -694,6 +695,22 @@ void main() {
         expect(find.textContaining('(Mất mùa)'), findsOneWidget);
         expect(find.byKey(const Key('debt_request_extension')), findsNothing,
             reason: 'mỗi khoản chỉ một lời xin đang chờ');
+      });
+
+      testWidgets('nút Gửi yêu cầu nằm trên thanh điều hướng của máy', (tester) async {
+        const navBar = 48.0;
+        final h = await detail(tester);
+        tester.view.padding = FakeViewPadding(bottom: navBar * tester.view.devicePixelRatio);
+        tester.view.viewPadding = FakeViewPadding(bottom: navBar * tester.view.devicePixelRatio);
+        addTearDown(tester.view.reset);
+        await tester.pumpAndSettle();
+        await openSheet(tester);
+
+        final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+        final submit = find.byKey(const Key('extension_submit'));
+        await tester.ensureVisible(submit);
+        expect(tester.getRect(submit).bottom, lessThanOrEqualTo(screen - navBar));
+        expect(h.debt.extensionCalls, isEmpty);
       });
 
       testWidgets('đóng bảng thì không gửi gì', (tester) async {
