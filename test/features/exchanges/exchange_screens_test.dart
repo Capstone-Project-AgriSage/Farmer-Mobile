@@ -141,6 +141,28 @@ void main() {
     expect(find.byKey(const Key('exc_pick_add')), findsNothing);
   });
 
+  testWidgets('picker keeps its button just above the system navigation bar', (tester) async {
+    const navBar = 48.0;
+    tester.view.padding = FakeViewPadding(bottom: navBar * tester.view.devicePixelRatio);
+    tester.view.viewPadding = FakeViewPadding(bottom: navBar * tester.view.devicePixelRatio);
+    addTearDown(tester.view.reset);
+    final catalog = FakeCatalogRepository()
+      ..all = [product('p2')]
+      ..details['p2'] = _fungicide();
+    await tester.pumpWidget(ProviderScope(
+      overrides: [catalogRepositoryProvider.overrideWithValue(catalog)],
+      child: const MaterialApp(home: Scaffold(body: Align(
+          alignment: Alignment.bottomCenter, // where a bottom sheet sits
+          child: ReplacementPickerSheet(maxQuantity: 999, excludedProductIds: {})))),
+    ));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'exc_product_p2');
+
+    final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    // 12 = the padding under the button; the navigation bar must be counted once, not twice.
+    expect(tester.getRect(find.byKey(const Key('exc_pick_add'))).bottom, screen - navBar - 12);
+  });
+
   testWidgets('picker invalidates an open product and ignores a stale add callback', (tester) async {
     final catalog = FakeCatalogRepository()
       ..all = [product('p2'), product('p3')]
