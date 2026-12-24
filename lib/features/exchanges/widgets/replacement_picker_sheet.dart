@@ -339,40 +339,37 @@ class _ReplacementPickerSheetState extends ConsumerState<ReplacementPickerSheet>
         _header(p.name, onBack: _adding ? null : _back),
         if (_addError != null) Padding(padding: const EdgeInsets.all(12), child: Text(_addError!, style: const TextStyle(color: AppColors.statusError))),
         Expanded(child: body),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                key: const Key('exc_pick_add'),
-                onPressed: _adding || d == null || _packaging == null || !widget.selectionAllowed ||
-                        widget.excludedProductIds.contains(p.id) || widget.excludedProductIds.contains(d.id)
-                    ? null
-                    : () async {
-                        if (!widget.selectionAllowed || widget.excludedProductIds.contains(p.id) ||
-                            widget.excludedProductIds.contains(d.id)) {
-                          return;
-                        }
-                        final choice = ReplacementChoice(
-                          storeProductId: d.id,
-                          productName: d.name,
-                          packaging: _packaging!,
-                          quantity: _quantity,
-                        );
-                        setState(() { _adding = true; _addError = null; });
-                        try {
-                          await widget.validate?.call(choice);
-                          if (!context.mounted || !mounted) return;
-                          if (!widget.selectionAllowed || widget.excludedProductIds.contains(choice.storeProductId)) return;
-                          Navigator.of(context).pop(choice);
-                        } catch (e) {
-                          if (mounted) setState(() => _addError = ApiException.from(e).message);
-                        } finally { if (mounted) setState(() => _adding = false); }
-                      },
-                child: Text(_adding ? 'Đang kiểm tra tồn...' : 'Thêm vào hàng muốn nhận'),
-              ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              key: const Key('exc_pick_add'),
+              onPressed: _adding || d == null || _packaging == null || !widget.selectionAllowed ||
+                      widget.excludedProductIds.contains(p.id) || widget.excludedProductIds.contains(d.id)
+                  ? null
+                  : () async {
+                      if (!widget.selectionAllowed || widget.excludedProductIds.contains(p.id) ||
+                          widget.excludedProductIds.contains(d.id)) {
+                        return;
+                      }
+                      final choice = ReplacementChoice(
+                        storeProductId: d.id,
+                        productName: d.name,
+                        packaging: _packaging!,
+                        quantity: _quantity,
+                      );
+                      setState(() { _adding = true; _addError = null; });
+                      try {
+                        await widget.validate?.call(choice);
+                        if (!context.mounted || !mounted) return;
+                        if (!widget.selectionAllowed || widget.excludedProductIds.contains(choice.storeProductId)) return;
+                        Navigator.of(context).pop(choice);
+                      } catch (e) {
+                        if (mounted) setState(() => _addError = ApiException.from(e).message);
+                      } finally { if (mounted) setState(() => _adding = false); }
+                    },
+              child: Text(_adding ? 'Đang kiểm tra tồn...' : 'Thêm vào hàng muốn nhận'),
             ),
           ),
         ),
