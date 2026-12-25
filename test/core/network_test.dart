@@ -46,7 +46,7 @@ void main() {
       expiredCalls = 0;
     });
 
-    test('gắn Bearer token cho route cần đăng nhập, không gắn cho catalog',
+    test('gắn Bearer token cho route cần đăng nhập, catalog gửi kèm để lấy giá theo nhóm',
         () async {
       final adapter = FakeAdapter((o) => jsonBody(200, {'ok': true}));
       final dio = build(adapter);
@@ -55,7 +55,7 @@ void main() {
       await dio.get<dynamic>('/api/catalog/products');
 
       expect(adapter.requests[0].headers['Authorization'], 'Bearer old');
-      expect(adapter.requests[1].headers.containsKey('Authorization'), isFalse);
+      expect(adapter.requests[1].headers['Authorization'], 'Bearer old');
     });
 
     test('debug chỉ ghi mã HTTP kể cả khi API trả lỗi', () async {

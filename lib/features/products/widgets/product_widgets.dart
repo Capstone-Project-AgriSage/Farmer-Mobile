@@ -80,6 +80,21 @@ IconData categoryIcon(String name) {
   return Icons.category_outlined;
 }
 
+/// Giá niêm yết gạch ngang, đặt cạnh giá ưu đãi của nhóm khách.
+class ListPriceText extends StatelessWidget {
+  const ListPriceText(this.price, {super.key});
+
+  final double price;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        formatVnd(price),
+        semanticsLabel: 'Giá niêm yết ${formatVnd(price)}',
+        style: AppTextStyles.caption.copyWith(
+            color: AppColors.textMuted, decoration: TextDecoration.lineThrough),
+      );
+}
+
 /// Giá "từ ..." của sản phẩm, hoặc "Chưa có giá".
 class FromPriceText extends StatelessWidget {
   const FromPriceText(this.price, {super.key, this.style});
@@ -195,6 +210,7 @@ class ProductCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
+                  if (product.fromListPrice != null) ListPriceText(product.fromListPrice!),
                   FromPriceText(product.fromPrice,
                       style: AppTextStyles.bodyMedium.copyWith(
                           color: AppColors.primaryDark,
