@@ -1,13 +1,16 @@
 import 'dart:async';
 
+import 'package:farmer_mobile/core/auth/session_provider.dart';
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/features/products/data/catalog_models.dart';
 import 'package:farmer_mobile/features/products/screens/product_list_screen.dart';
+import 'package:farmer_mobile/features/products/widgets/product_widgets.dart';
 import 'package:farmer_mobile/shared/widgets/shimmer_loading_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/app_harness.dart';
+import '../../helpers/auth_fakes.dart';
 import '../../helpers/catalog_fakes.dart';
 import '../../helpers/profile_fakes.dart';
 
@@ -67,6 +70,26 @@ void main() {
       expect(find.text('Từ 100.000 đ', findRichText: true), findsOneWidget);
       // Sản phẩm chưa có giá hiển thị rõ ràng.
       expect(find.text('Chưa có giá'), findsOneWidget);
+    });
+
+    testWidgets('giá theo nhóm khách: thẻ hiện cả giá niêm yết; đổi người đăng nhập thì tải lại giá', (tester) async {
+      final h = await open(tester, '/products', setup: (h) => h.catalog.all = [
+            product('p1', name: 'Amitage 200EC', fromPrice: 43500, fromListPrice: 45000),
+            product('p2', name: 'Javitin 36EC', fromPrice: 35000),
+          ]);
+
+      expect(find.text('Từ 43.500 đ', findRichText: true), findsOneWidget);
+      expect(find.text('45.000 đ'), findsOneWidget);
+      expect(find.byType(ListPriceText), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final before = h.catalog.productCalls.length;
+
+      h.catalog.all = [product('p1', name: 'Amitage 200EC', fromPrice: 45000)];
+      h.signIn(user: SessionUser.fromJson({...meJson(), 'id': 'nguoi-khac'}));
+      await tester.pumpAndSettle();
+      expect(h.catalog.productCalls.length, greaterThan(before));
+      expect(find.text('Từ 45.000 đ', findRichText: true), findsOneWidget);
+      expect(find.byType(ListPriceText), findsNothing);
     });
 
     testWidgets('danh mục từ API; chọn danh mục lọc danh sách', (tester) async {
@@ -262,6 +285,23 @@ void main() {
       // Không còn dữ liệu giả (đánh giá, tồn kho).
       expect(find.textContaining('đánh giá'), findsNothing);
       expect(find.text('Còn hàng'), findsNothing);
+    });
+
+    testWidgets('giá ưu đãi của nhóm: hiện giá niêm yết đúng quy cách đang chọn', (tester) async {
+      Map<String, dynamic> pack(String id, String name, int conversion, double price, double? listPrice) => {
+            'id': id, 'unitName': name, 'packagingName': name, 'conversionToBase': conversion,
+            'isBaseUnit': conversion == 1, 'price': price, 'listPrice': listPrice,
+          };
+      await open(tester, '/products/p1', setup: (h) => h.catalog.details['p1'] = ProductDetail.fromJson(detailJson(
+          packagings: [pack('chai', 'Chai', 1, 43500, 45000), pack('hop', 'Hộp', 6, 262000, null)])));
+
+      expect(tester.widget<Text>(find.byKey(const Key('detail_price'))).data, '43.500 đ');
+      expect(find.byKey(const Key('detail_group_price')), findsOneWidget);
+      expect(find.text('45.000 đ'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('pack_hop')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detail_group_price')), findsNothing);
     });
 
     testWidgets('đổi quy cách: giá và quy đổi cập nhật', (tester) async {
