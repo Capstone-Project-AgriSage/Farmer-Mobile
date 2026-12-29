@@ -46,3 +46,20 @@ class CartPlanPartlyAdded implements Exception {
   @override
   String toString() => 'CartPlanPartlyAdded(${cause.message})';
 }
+
+// "Mua lại" đơn cũ thì không phải tất cả hoặc không: sản phẩm có thể đã ngừng bán hay hết hàng, nên thêm những món cửa
+// hàng còn bán và nói rõ từng món còn thiếu.
+
+/// Một dòng của đơn cũ.
+typedef OrderedLine = ({String storeProductId, String packagingId, String productName, String packagingName, int quantity});
+
+/// [refused]: mỗi dòng bị từ chối một câu. [stopped]: vì sao các dòng còn lại chưa được thử (mất mạng, hết phiên).
+typedef ReorderResult = ({int added, List<String> refused, String? stopped});
+
+/// Server nói dòng thiếu hàng bằng tiếng Việt; câu "không bán" của server là tiếng Anh nên thay bằng câu của ứng dụng.
+String refusedLineText(OrderedLine line, ApiException error) =>
+    error.fieldErrors.values
+        .expand((notes) => notes)
+        .where((note) => note.codeUnits.any((c) => c > 127))
+        .firstOrNull ??
+    '${line.productName} (${line.packagingName}): Cửa hàng hiện không bán quy cách này.';

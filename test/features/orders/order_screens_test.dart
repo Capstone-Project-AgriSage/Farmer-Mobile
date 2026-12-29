@@ -1,6 +1,7 @@
 import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/features/orders/data/delivery_tracking.dart';
 import 'package:farmer_mobile/features/orders/data/order_models.dart';
+import 'package:farmer_mobile/features/products/screens/cart_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -391,6 +392,73 @@ void main() {
           scrollable: find.byType(Scrollable).first);
       expect(find.text('Đơn đã huỷ nên không ghi nợ.'), findsOneWidget);
       expect(find.byKey(const Key('schedule_1')), findsNothing);
+    });
+
+    group('mua lại', () {
+      // Đơn cũ 3 món: p1/bao, p2/chai, p3/goi.
+      OrderDetail threeLines(String status) {
+        final json = orderJson(id: 'o1', status: status);
+        final first = (json['items'] as List).first as Map<String, dynamic>;
+        json['items'] = [
+          first,
+          {...first, 'id': 'oi2', 'storeProductId': 'p2', 'productPackagingId': 'chai', 'productName': 'Anvil 5SC', 'packagingName': 'Chai', 'quantity': 3},
+          {...first, 'id': 'oi3', 'storeProductId': 'p3', 'productPackagingId': 'goi', 'productName': 'Beam 75WP', 'packagingName': 'Gói', 'quantity': 1},
+        ];
+        return OrderDetail.fromJson(json);
+      }
+
+      const notSold = ApiException(kind: ApiErrorKind.businessRule, statusCode: 422, message: 'x', detail: 'The product is not for sale.');
+      const short = ApiException(kind: ApiErrorKind.businessRule, statusCode: 422, message: 'x', fieldErrors: {
+        'items[0]': ['Beam 75WP (Gói): Cửa hàng đã hết hàng.'],
+      });
+      List<String> adds(AppHarness h) => h.cart.calls.where((c) => c.startsWith('add:')).toList();
+
+      testWidgets('đơn hoàn thành: bấm đúp vẫn thêm mỗi món một lần rồi mở giỏ', (tester) async {
+        final h = await open(tester, '/orders/o1', setup: (h) => seedOrder(h, threeLines('COMPLETED'), payments: paymentsOf(paid: 1560000)));
+        await tester.tap(find.byKey(const Key('order_reorder')));
+        await tester.tap(find.byKey(const Key('order_reorder')), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(adds(h), ['add:p1:bao:2', 'add:p2:chai:3', 'add:p3:goi:1']);
+        expect(find.byType(CartScreen), findsOneWidget);
+        expect(find.textContaining('Đã thêm 3 sản phẩm vào giỏ hàng'), findsOneWidget);
+      });
+
+      testWidgets('món ngừng bán, hết hàng: nêu từng món, món còn lại vào giỏ', (tester) async {
+        final h = await open(tester, '/orders/o1', setup: (h) {
+          seedOrder(h, threeLines('CANCELLED'));
+          h.cart.addErrors = {'chai': notSold, 'goi': short};
+        });
+        await tester.tap(find.byKey(const Key('order_reorder')));
+        await tester.pumpAndSettle();
+        expect(find.text('Đã thêm 1 trên 3 sản phẩm'), findsOneWidget);
+        expect(find.text('• Anvil 5SC (Chai): Cửa hàng hiện không bán quy cách này.'), findsOneWidget);
+        expect(find.text('• Beam 75WP (Gói): Cửa hàng đã hết hàng.'), findsOneWidget);
+        expect(h.cart.cart.lines.length, 1);
+        await tester.tap(find.byKey(const Key('order_reorder_cart')));
+        await tester.pumpAndSettle();
+        expect(find.byType(CartScreen), findsOneWidget);
+      });
+
+      testWidgets('mất mạng: dừng ngay, nói lý do, ở lại đơn', (tester) async {
+        final h = await open(tester, '/orders/o1', setup: (h) {
+          seedOrder(h, threeLines('PARTIALLY_CANCELLED'));
+          h.cart.addErrors = {'bao': _net};
+        });
+        await tester.tap(find.byKey(const Key('order_reorder')));
+        await tester.pumpAndSettle();
+        expect(find.text('Chưa thêm được sản phẩm nào'), findsOneWidget);
+        expect(find.text(_net.message), findsOneWidget);
+        expect(find.byKey(const Key('order_reorder_cart')), findsNothing);
+        expect(adds(h), ['add:p1:bao:2']);
+        await tester.tap(find.text('Đóng'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('order_reorder')), findsOneWidget);
+      });
+
+      testWidgets('đơn đang xử lý: không có nút Mua lại', (tester) async {
+        await open(tester, '/orders/o1', setup: (h) => seedOrder(h, threeLines('PREPARING')));
+        expect(find.byKey(const Key('order_reorder')), findsNothing);
+      });
     });
 
     testWidgets('đơn đã huỷ: lý do, không có nút nào; ghi chú hiện', (tester) async {

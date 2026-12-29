@@ -255,6 +255,28 @@ class CartNotifier extends AsyncNotifier<Cart> {
     state = AsyncData(current);
   }
 
+  /// "Mua lại" một đơn cũ: thêm từng dòng, dòng nào cửa hàng từ chối (422) thì bỏ qua và ghi lại lý do; lỗi khác (mất
+  /// mạng, hết phiên) thì dừng.
+  Future<ReorderResult> reorder(List<OrderedLine> lines) async {
+    var added = 0;
+    final refused = <String>[];
+    String? stopped;
+    for (final l in lines) {
+      try {
+        state = AsyncData(await _repo.add(
+            storeProductId: l.storeProductId, packagingId: l.packagingId, quantity: l.quantity));
+        added++;
+      } on ApiException catch (e) {
+        if (e.statusCode != 422) {
+          stopped = e.message;
+          break;
+        }
+        refused.add(refusedLineText(l, e));
+      }
+    }
+    return (added: added, refused: refused, stopped: stopped);
+  }
+
   /// Các dòng giỏ đang được cất đi trong lúc "Mua ngay" (null = không mua ngay).
   List<CartLine>? _held;
 

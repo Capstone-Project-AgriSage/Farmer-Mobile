@@ -23,6 +23,8 @@ import '../../payment/widgets/payment_actions.dart';
 import '../../exchanges/providers/exchange_providers.dart';
 import '../../returns/data/return_models.dart';
 import '../../returns/providers/return_providers.dart';
+import '../data/cart_plan.dart';
+import '../providers/catalog_providers.dart';
 
 class OrderDetailScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -34,6 +36,10 @@ class OrderDetailScreen extends ConsumerStatefulWidget {
 
 class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   bool _cancelling = false;
+  bool _reordering = false;
+
+  /// Khoá tới khi rời giỏ hàng / đóng hộp thoại: bấm lần hai sẽ thêm mỗi món thêm một lần nữa.
+  bool _reorderLocked = false;
 
   String get _id => widget.orderId;
 
@@ -80,6 +86,46 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     }
   }
 
+  static List<OrderedLine> _linesOf(OrderDetail order) => [
+        for (final l in order.items)
+          if (l.storeProductId != null && l.productPackagingId != null && l.quantity > 0)
+            (
+              storeProductId: l.storeProductId!,
+              packagingId: l.productPackagingId!,
+              productName: l.productName,
+              packagingName: l.packagingName,
+              quantity: l.quantity,
+            ),
+      ];
+
+  Future<void> _reorder(OrderDetail order) async {
+    if (_reorderLocked) return;
+    _reorderLocked = true;
+    final lines = _linesOf(order);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _reordering = true);
+    try {
+      final done = await ref.read(cartProvider.notifier).reorder(lines);
+      if (!mounted) return;
+      setState(() => _reordering = false);
+      if (done.refused.isEmpty && done.stopped == null) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('Đã thêm ${done.added} sản phẩm vào giỏ hàng theo giá hiện tại.')));
+        await context.push(AppRoutes.cart);
+        return;
+      }
+      final openCart = await showDialog<bool>(
+        context: context,
+        builder: (_) => _ReorderDialog(result: done, total: lines.length),
+      );
+      if (openCart == true && mounted) await context.push(AppRoutes.cart);
+    } finally {
+      _reorderLocked = false;
+      if (mounted && _reordering) setState(() => _reordering = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final detail = ref.watch(orderDetailProvider(_id));
@@ -93,6 +139,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         pay != null &&
         !pay.isFullyPaid;
     final canCancel = order != null && OrderStatus.canCancel(order.status);
+    final canReorder = order != null && OrderStatus.canReorder(order.status) && _linesOf(order).isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.surfaceSubtle,
@@ -149,7 +196,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: (!canPay && !canCancel)
+      bottomNavigationBar: (!canPay && !canCancel && !canReorder)
           ? null
           : Container(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -189,7 +236,27 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                                   fit: BoxFit.scaleDown, child: Text('Huỷ đơn', maxLines: 1)),
                         ),
                       ),
-                    if (canCancel && canPay) const SizedBox(width: 12),
+                    if (canReorder)
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton.icon(
+                          key: const Key('order_reorder'),
+                          onPressed: _reordering ? null : () => _reorder(order),
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(0, 52),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16)),
+                          ),
+                          icon: _reordering
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.shopping_cart_outlined, size: 20),
+                          label: Text(_reordering ? 'Đang thêm vào giỏ…' : 'Mua lại'),
+                        ),
+                      ),
+                    if ((canCancel || canReorder) && canPay) const SizedBox(width: 12),
                     if (canPay)
                       Expanded(
                         flex: 3,
@@ -224,6 +291,41 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             ),
     );
   }
+}
+
+/// Kết quả "Mua lại" khi có món chưa thêm được. Trả về true nếu người dùng muốn mở giỏ hàng.
+class _ReorderDialog extends StatelessWidget {
+  const _ReorderDialog({required this.result, required this.total});
+
+  final ReorderResult result;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        key: const Key('order_reorder_result'),
+        title: Text(result.added > 0
+            ? 'Đã thêm ${result.added} trên $total sản phẩm'
+            : 'Chưa thêm được sản phẩm nào'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final text in result.refused)
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('• $text')),
+              if (result.stopped != null) Text(result.stopped!),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Đóng')),
+          if (result.added > 0)
+            TextButton(
+                key: const Key('order_reorder_cart'),
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Xem giỏ hàng')),
+        ],
+      );
 }
 
 /// Trả và đổi khoá nhau (cửa hàng, 03/12/2026): đơn đã trả thì không đổi được (vẫn trả tiếp phần còn lại cho tới khi
