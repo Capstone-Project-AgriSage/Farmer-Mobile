@@ -43,6 +43,9 @@ abstract class OrderStatus {
         _ => s,
       };
 
+  /// Đơn đã khép lại: mua lại được.
+  static bool canReorder(String s) => s == completed || s == cancelled || s == partiallyCancelled;
+
   /// (màu chữ, màu nền) của nhãn trạng thái.
   static (Color, Color) colors(String s) => switch (s) {
         pending => (AppColors.statusWarning, AppColors.statusWarningSurface),
@@ -124,6 +127,7 @@ class OrderLine {
   const OrderLine({
     required this.id,
     this.storeProductId,
+    this.productPackagingId,
     required this.productName,
     required this.packagingName,
     required this.quantity,
@@ -134,6 +138,7 @@ class OrderLine {
 
   final String id;
   final String? storeProductId;
+  final String? productPackagingId;
   final String productName;
   final String packagingName;
 
@@ -146,6 +151,7 @@ class OrderLine {
   factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
         id: json['id'] as String,
         storeProductId: json['storeProductId'] as String?,
+        productPackagingId: json['productPackagingId'] as String?,
         productName: json['productName'] as String? ?? '',
         packagingName: json['packagingName'] as String? ?? '',
         quantity: asInt(json['quantity']) ?? 0,

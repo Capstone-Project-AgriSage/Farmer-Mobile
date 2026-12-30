@@ -192,6 +192,9 @@ void main() {
   group('Lối vào từ chi tiết đơn', () {
     testWidgets('đơn đã hoàn tất: có nút Yêu cầu đổi hàng, bấm mở màn tạo yêu cầu', (tester) async {
       await open(tester, '/orders/o1');
+      // Đơn hoàn tất có thanh "Mua lại" ở dưới nên nút đổi hàng phải cuộn tới.
+      await tester.ensureVisible(find.byKey(const Key('order_exchange')));
+      await tester.pumpAndSettle();
       await tapKey(tester, 'order_exchange');
       expect(find.byType(ExchangeRequestScreen), findsOneWidget);
     });
