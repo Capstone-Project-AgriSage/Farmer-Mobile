@@ -289,12 +289,23 @@ class _DetailBody extends StatelessWidget {
                             style: AppTextStyles.bodyMedium
                                 .copyWith(color: AppColors.textMuted)),
                       ),
+                      if (selected.listPrice != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: ListPriceText(selected.listPrice!),
+                        ),
                     ],
                   )
                 else
                   Text('Chưa có giá bán',
                       key: const Key('detail_no_price'),
                       style: AppTextStyles.h3.copyWith(color: AppColors.textMuted)),
+                if (selected?.listPrice != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Giá ưu đãi theo nhóm khách của bạn',
+                      key: const Key('detail_group_price'),
+                      style: AppTextStyles.bodySmall.copyWith(color: AppColors.primary)),
+                ],
                 if (selected?.availableQuantity != null) ...[
                   const SizedBox(height: 8),
                   Text(selected!.availableQuantity == 0 ? 'Hết hàng theo quy cách này' : 'Còn ${selected.availableQuantity} ${selected.label} có thể mua',

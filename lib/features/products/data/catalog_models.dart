@@ -34,6 +34,7 @@ class CatalogProduct {
     this.imageUrl,
     this.brandName,
     this.fromPrice,
+    this.fromListPrice,
   });
 
   final String id;
@@ -47,6 +48,9 @@ class CatalogProduct {
   /// Giá thấp nhất trong các quy cách đang bán; null = chưa có giá.
   final double? fromPrice;
 
+  /// Giá niêm yết, chỉ có khi nhóm khách của người đăng nhập được giá thấp hơn.
+  final double? fromListPrice;
+
   factory CatalogProduct.fromJson(Map<String, dynamic> json) => CatalogProduct(
         id: json['id'] as String,
         sku: json['sku'] as String? ?? '',
@@ -56,6 +60,7 @@ class CatalogProduct {
         categoryName: json['categoryName'] as String? ?? '',
         brandName: json['brandName'] as String?,
         fromPrice: asDouble(json['fromPrice']),
+        fromListPrice: asDouble(json['fromListPrice']),
       );
 }
 
@@ -70,6 +75,7 @@ class Packaging {
     this.symbol,
     this.packagingName,
     this.price,
+    this.listPrice,
     this.availableQuantity,
   });
 
@@ -80,6 +86,9 @@ class Packaging {
   final int conversionToBase;
   final bool isBaseUnit;
   final double? price;
+
+  /// Giá niêm yết, chỉ có khi nhóm khách của người đăng nhập được giá thấp hơn.
+  final double? listPrice;
   final int? availableQuantity;
 
   bool get isPurchasable => price != null;
@@ -97,6 +106,7 @@ class Packaging {
         conversionToBase: asInt(json['conversionToBase']) ?? 1,
         isBaseUnit: json['isBaseUnit'] as bool? ?? false,
         price: asDouble(json['price']),
+        listPrice: asDouble(json['listPrice']),
         availableQuantity: asInt(json['availableQuantity']),
       );
 }

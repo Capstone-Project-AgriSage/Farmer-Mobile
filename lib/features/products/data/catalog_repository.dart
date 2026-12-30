@@ -7,7 +7,8 @@ import '../../../core/network/json_utils.dart';
 import '../../../core/network/paged_result.dart';
 import 'catalog_models.dart';
 
-/// Catalog công khai (`/api/catalog/*`), không cần đăng nhập.
+/// Catalog công khai (`/api/catalog/*`), không cần đăng nhập. Khi đã đăng nhập, token được gửi kèm để server trả giá
+/// theo nhóm khách, đúng giá sẽ tính trong giỏ hàng.
 class CatalogRepository {
   CatalogRepository(this._dio);
 

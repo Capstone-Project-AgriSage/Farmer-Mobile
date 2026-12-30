@@ -11,6 +11,7 @@ CatalogProduct product(String id,
         String categoryId = 'c1',
         String categoryName = 'Phân bón',
         double? fromPrice = 100000,
+        double? fromListPrice,
         String? imageUrl}) =>
     CatalogProduct(
       id: id,
@@ -19,6 +20,7 @@ CatalogProduct product(String id,
       categoryId: categoryId,
       categoryName: categoryName,
       fromPrice: fromPrice,
+      fromListPrice: fromListPrice,
       imageUrl: imageUrl,
     );
 

@@ -46,7 +46,6 @@ class AuthInterceptor extends QueuedInterceptor {
     '/api/auth/refresh',
     '/api/auth/forgot-password',
     '/api/auth/reset-password',
-    '/api/catalog',
   ];
 
   /// Không refresh khi 401 (401 ở đây là lỗi nghiệp vụ, không phải token).

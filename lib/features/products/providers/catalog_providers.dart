@@ -10,14 +10,20 @@ import '../data/cart_plan.dart';
 final categoriesProvider = FutureProvider<List<CategoryNode>>(
     (ref) => ref.watch(catalogRepositoryProvider).categories());
 
+/// Giá theo nhóm khách, nên đổi người đăng nhập thì phải đọc lại giá.
+final _priceOwner = sessionProvider.select((s) => s.user?.id);
+
 final productDetailProvider =
-    FutureProvider.autoDispose.family<ProductDetail, String>(
-        (ref, id) => ref.watch(catalogRepositoryProvider).product(id));
+    FutureProvider.autoDispose.family<ProductDetail, String>((ref, id) {
+  ref.watch(_priceOwner);
+  return ref.watch(catalogRepositoryProvider).product(id);
+});
 
 /// Sản phẩm cùng danh mục (bỏ chính nó), tối đa 6.
 final relatedProductsProvider = FutureProvider.autoDispose
     .family<List<CatalogProduct>, ({String categoryId, String excludeId})>(
         (ref, key) async {
+  ref.watch(_priceOwner);
   final page = await ref
       .watch(catalogRepositoryProvider)
       .products(categoryId: key.categoryId, pageSize: 7);
@@ -88,6 +94,7 @@ class ProductListController extends Notifier<ProductListState> {
 
   @override
   ProductListState build() {
+    ref.listen(_priceOwner, (_, __) => _loadFirst());
     Future.microtask(_loadFirst);
     return const ProductListState(isLoading: true);
   }
