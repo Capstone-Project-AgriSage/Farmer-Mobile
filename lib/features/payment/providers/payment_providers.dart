@@ -65,10 +65,10 @@ class PaymentLauncher {
 
   /// [choices] rỗng: trừ khoản đến hạn sớm nhất trước. Có [choices]: [amount] phải bằng tổng của chúng.
   Future<PendingPayment> startDebtRepayment(int amount,
-      {List<DebtChoice> choices = const []}) async {
+      {List<DebtChoice> choices = const [], int? expectedVersion}) async {
     final link = await _ref
         .read(paymentRepositoryProvider)
-        .createForDebt(amount.toDouble(), choices: choices.isEmpty ? null : choices);
+        .createForDebt(amount.toDouble(), expectedVersion: expectedVersion, choices: choices.isEmpty ? null : choices);
     return _remember(link, context: PaymentContext.debtRepayment, choices: choices);
   }
 

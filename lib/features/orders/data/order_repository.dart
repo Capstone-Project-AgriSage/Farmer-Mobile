@@ -189,12 +189,13 @@ class PaymentRepository {
   ///
   /// Không có [choices]: tiền được trừ vào khoản đến hạn sớm nhất trước. Có [choices]:
   /// tiền chỉ trừ vào đúng các khoản đó, và tổng của chúng phải bằng [amount].
-  Future<PayOsLink> createForDebt(double amount, {List<DebtChoice>? choices}) => apiCall(
+  Future<PayOsLink> createForDebt(double amount, {List<DebtChoice>? choices, int? expectedVersion}) => apiCall(
         () async {
           final res = await _dio.post<Map<String, dynamic>>(
             '/api/me/payments/payos',
             data: {
               'paymentContext': 'DEBT_REPAYMENT',
+              if (expectedVersion != null) 'expectedVersion': expectedVersion,
               'amount': amount.round(),
               if (choices != null && choices.isNotEmpty)
                 'allocations': [for (final c in choices) c.toJson()],

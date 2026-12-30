@@ -594,6 +594,9 @@ class CreditSummary {
     required this.status,
     required this.creditLimit,
     required this.availableCredit,
+    this.usedCredit,
+    this.purchasableCredit,
+    this.blockReason,
     required this.outstanding,
     this.reserved = 0,
     this.paymentTermDays,
@@ -602,6 +605,9 @@ class CreditSummary {
   final String status;
   final double creditLimit;
   final double availableCredit;
+  final double? usedCredit;
+  final double? purchasableCredit;
+  final String? blockReason;
   final double outstanding;
 
   /// Hạn mức đang giữ cho đơn mua chịu đã xác nhận nhưng chưa giao
@@ -615,6 +621,9 @@ class CreditSummary {
         status: json['status'] as String? ?? '',
         creditLimit: asDoubleOr0(json['creditLimit']),
         availableCredit: asDoubleOr0(json['availableCredit']),
+        usedCredit: (json['capacity']?['usedCredit'] as num?)?.toDouble(),
+        purchasableCredit: (json['capacity']?['purchasableCredit'] as num?)?.toDouble(),
+        blockReason: json['capacity']?['blockReason'] as String?,
         outstanding: asDoubleOr0(json['outstandingReceivable']),
         reserved: asDoubleOr0(json['reservedCredit']),
         paymentTermDays: asInt(json['paymentTermDays']),

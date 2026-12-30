@@ -451,6 +451,8 @@ class AllocationPreview {
   const AllocationPreview({
     required this.amount,
     required this.allocations,
+    this.accountVersion,
+    this.toOverdueInterest,
     this.toPrincipal,
     this.toInterest,
     this.interestSaved,
@@ -461,6 +463,8 @@ class AllocationPreview {
   final List<AllocationItem> allocations;
 
   /// Phần tiền vượt quá tổng nợ, không được trừ vào đâu.
+  final int? accountVersion;
+  final double? toOverdueInterest;
   final double? toPrincipal;
   final double? toInterest;
   final double? interestSaved;
@@ -473,6 +477,8 @@ class AllocationPreview {
           for (final a in (json['allocations'] as List? ?? const []))
             AllocationItem.fromJson(a as Map<String, dynamic>),
         ],
+        accountVersion: (json['accountVersion'] as num?)?.toInt(),
+        toOverdueInterest: (json['toOverdueInterest'] as num?)?.toDouble(),
         toPrincipal: (json['toPrincipal'] as num?)?.toDouble(),
         toInterest: (json['toInterest'] as num?)?.toDouble(),
         interestSaved: (json['interestSaved'] as num?)?.toDouble(),
