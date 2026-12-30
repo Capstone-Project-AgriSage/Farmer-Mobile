@@ -124,9 +124,9 @@ class _CreditCard extends StatelessWidget {
     // Dư nợ lấy từ sổ nợ nếu có (chính xác hơn), không thì từ hồ sơ tín dụng.
     final owing = debt?.currentBalance ?? credit.outstanding;
     // Thanh tính cả phần đang giữ cho đơn chưa giao, như bản web, để khớp với "Còn khả dụng".
-    final usedAmount = owing == 0
+    final usedAmount = credit.usedCredit ?? (owing == 0
         ? credit.reserved
-        : credit.creditLimit - credit.availableCredit;
+        : credit.creditLimit - credit.availableCredit);
     final used = credit.creditLimit > 0
         ? (usedAmount / credit.creditLimit).clamp(0.0, 1.0)
         : 0.0;
@@ -202,10 +202,14 @@ class _CreditCard extends StatelessWidget {
                       Expanded(
                           child: _figure(
                               'Còn khả dụng',
-                              credit.isActive ? credit.availableCredit : 0,
+                              credit.usedCredit != null || credit.isActive ? credit.availableCredit : 0,
                               const Key('credit_available'))),
                     ],
                   ),
+                  if (credit.purchasableCredit != null)
+                    Text('Đã dùng ${formatVnd(usedAmount)} · Được mua chịu ${formatVnd(credit.purchasableCredit!)}'
+                        '${credit.blockReason == null ? "" : " · ${credit.blockReason}"}',
+                        style: const TextStyle(color: Colors.white)),
                   if (credit.reserved > 0) ...[
                     const SizedBox(height: 12),
                     Container(

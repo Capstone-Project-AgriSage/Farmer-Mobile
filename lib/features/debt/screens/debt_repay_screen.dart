@@ -392,7 +392,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                           messenger: ScaffoldMessenger.of(context),
                           start: () => ref
                               .read(paymentLauncherProvider)
-                              .startDebtRepayment(amount),
+                              .startDebtRepayment(amount, expectedVersion: preview.accountVersion),
                         )
                     : null,
                 icon: const Icon(Icons.qr_code_2),
@@ -442,7 +442,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
           final eligible = rows.where((r) => r.amount > 0 &&
               (r.entry.interest.planType == CreditPlanType.installments ||
                r.entry.interest.planType == CreditPlanType.seasonEnd)).length;
-          final joint = _selectionReady && parts.length > 1 && rows.every((r) => r.problem == null)
+          final joint = _selectionReady && parts.isNotEmpty && rows.every((r) => r.problem == null)
               ? ref.watch(selectedPreviewProvider(jsonEncode(parts))).asData?.value
               : null;
           final total = rows.fold<int>(0, (sum, r) => sum + r.amount);
@@ -488,16 +488,16 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
     ];
     final parts = {for (final choice in choices) choice.debtEntryId: choice.amount};
     final provider = selectedPreviewProvider(jsonEncode(parts));
-    final preview = valid && choices.length > 1 && _selectionReady ? ref.watch(provider) : null;
+    final preview = valid && choices.isNotEmpty && _selectionReady ? ref.watch(provider) : null;
     final data = preview?.asData?.value;
-    final reconciled = choices.length <= 1 || (data != null && data.amount == total &&
+    final reconciled = (data != null && data.amount == total &&
         data.unallocatedAmount == 0 && data.allocations.length == parts.length &&
         data.allocations.every((a) => a.allocatedAmount > 0 && isWholeDong(a.allocatedAmount) &&
             a.allocatedAmount <= a.outstandingAmount && a.allocatedAmount == parts[a.debtEntryId]) &&
         data.allocations.map((a) => a.debtEntryId).toSet().length == parts.length &&
         data.allocations.fold<double>(0, (sum, a) => sum + a.allocatedAmount) == total);
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      if (valid && choices.length > 1 && !reconciled)
+      if (valid && choices.isNotEmpty && !reconciled)
         Padding(padding: const EdgeInsets.only(bottom: 8), child: preview?.hasError == true || data != null
             ? TextButton(key: const Key('choose_preview_retry'), onPressed: () => ref.invalidate(provider),
                 child: const Text('Chưa đối soát được phân bổ. Thử lại'))
@@ -512,7 +512,7 @@ class _DebtRepayScreenState extends ConsumerState<DebtRepayScreen> {
                   messenger: ScaffoldMessenger.of(context),
                   start: () => ref
                       .read(paymentLauncherProvider)
-                      .startDebtRepayment(total, choices: choices),
+                      .startDebtRepayment(total, choices: choices, expectedVersion: data.accountVersion),
                 )
             : null,
         icon: const Icon(Icons.qr_code_2),
@@ -765,8 +765,11 @@ Widget _splitSummary(AllocationPreview p) {
   if (p.toPrincipal == null || p.toInterest == null || p.interestSaved == null) {
     return const SizedBox.shrink();
   }
+  final overdue = p.toOverdueInterest;
+  final detail = overdue == null ? '' :
+      'Trong đó lãi trong kỳ ${formatVnd(p.toInterest! - overdue)}, lãi quá hạn ${formatVnd(overdue)}. ';
   return Text('Trừ gốc ${formatVnd(p.toPrincipal!)}, trả lãi ${formatVnd(p.toInterest!)}. '
-      'Lãi dự kiến tiết kiệm ${formatVnd(p.interestSaved!)}.');
+      '${detail}Lãi dự kiến tiết kiệm ${formatVnd(p.interestSaved!)}.');
 }
 
 class _Preview extends ConsumerWidget {
@@ -821,7 +824,7 @@ class _Preview extends ConsumerWidget {
         child: Column(
           key: const Key('repay_preview'),
           children: [
-            if (p.allocations.length > 1) _splitSummary(p),
+            if (p.allocations.isNotEmpty) _splitSummary(p),
             for (final a in p.allocations)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),

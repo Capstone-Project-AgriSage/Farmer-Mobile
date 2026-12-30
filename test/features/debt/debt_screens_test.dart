@@ -1244,7 +1244,9 @@ void main() {
             statusCode: 422,
             message: 'Khoản nợ bạn chọn đã thay đổi (có thể vừa được trả). Vui lòng tải lại và chọn lại.');
         await tester.tap(find.byKey(const Key('choose_full_late')));
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        expect(h.debt.calls, contains('previewParts'));
         await tester.tap(find.byKey(const Key('choose_submit')));
         await tester.pumpAndSettle();
 

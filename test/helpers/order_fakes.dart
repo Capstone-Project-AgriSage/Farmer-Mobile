@@ -303,7 +303,7 @@ class FakePaymentRepository extends PaymentRepository {
   List<DebtChoice>? lastDebtChoices;
 
   @override
-  Future<PayOsLink> createForDebt(double amount, {List<DebtChoice>? choices}) async {
+  Future<PayOsLink> createForDebt(double amount, {List<DebtChoice>? choices, int? expectedVersion}) async {
     calls.add('createDebt:${amount.round()}');
     lastDebtAmount = amount.round();
     lastDebtChoices = choices;
