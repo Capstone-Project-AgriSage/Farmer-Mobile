@@ -7,6 +7,7 @@ import '../../../core/network/dio_client.dart';
 import '../../../core/network/json_utils.dart';
 import '../../../core/network/paged_result.dart';
 import 'debt_models.dart';
+import 'debt_statement.dart';
 
 /// Công nợ của nông dân (`/api/me/debt*`).
 class DebtRepository {
@@ -239,6 +240,23 @@ class DebtRepository {
           422: 'Số tiền không hợp lệ.',
         },
       );
+
+  /// Bảng đối chiếu công nợ từ ngày đến ngày (tính cả hai đầu, tối đa 366 ngày).
+  Future<DebtStatement> statement(DateTime from, DateTime to) => apiCall(
+        () async {
+          final res = await _dio.get<Map<String, dynamic>>(
+            '/api/me/debt/statement',
+            queryParameters: {'fromDate': _day(from), 'toDate': _day(to)},
+          );
+          return DebtStatement.fromJson(res.data!);
+        },
+        messages: {
+          404: 'Bạn chưa có sổ nợ nào để đối chiếu.',
+          400: 'Khoảng ngày không hợp lệ. Mỗi lần xem được nhiều nhất $maxStatementDays ngày.',
+        },
+      );
+
+  static String _day(DateTime d) => d.toIso8601String().substring(0, 10);
 
   /// Lịch sử các lần trả nợ (mọi trạng thái), mới nhất trước.
   ///

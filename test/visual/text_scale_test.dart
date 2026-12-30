@@ -103,6 +103,7 @@ const _routes = <String>[
   '/debt/b',
   '/debt/repay?amount=2000000',
   '/debt/history',
+  '/debt/statement',
   '/advisory',
   '/advisory/problem/d-SHEATH_BLIGHT',
   '/advisory/problem/d-SHEATH_BLIGHT?caseId=v',

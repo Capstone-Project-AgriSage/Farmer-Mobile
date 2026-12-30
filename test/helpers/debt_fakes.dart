@@ -4,6 +4,7 @@ import 'package:farmer_mobile/core/network/api_exception.dart';
 import 'package:farmer_mobile/core/network/paged_result.dart';
 import 'package:farmer_mobile/features/debt/data/debt_models.dart';
 import 'package:farmer_mobile/features/debt/data/debt_repository.dart';
+import 'package:farmer_mobile/features/debt/data/debt_statement.dart';
 import 'package:farmer_mobile/features/orders/data/credit_plan.dart';
 
 DebtAccount accountOf({
@@ -322,6 +323,18 @@ class FakeDebtRepository extends DebtRepository {
     );
   }
 
+  final List<StatementPeriod> statementCalls = [];
+  Object? statementError;
+  DebtStatement Function(DateTime from, DateTime to) statement0 = statementOf;
+
+  @override
+  Future<DebtStatement> statement(DateTime from, DateTime to) async {
+    calls.add('statement');
+    statementCalls.add((from: from, to: to));
+    if (statementError != null) throw statementError!;
+    return statement0(from, to);
+  }
+
   /// Lời xin gia hạn theo khoản nợ (mới nhất cuối danh sách).
   final Map<String, List<DebtExtensionRequest>> extensions = {};
   final List<({String id, String reason, String note})> extensionCalls = [];
@@ -349,6 +362,25 @@ class FakeDebtRepository extends DebtRepository {
     return all.reversed.toList();
   }
 }
+
+String _iso(DateTime d) => d.toIso8601String().substring(0, 10);
+
+Map<String, dynamic> statementJson(DateTime from, DateTime to) => {
+      'fromDate': _iso(from),
+      'toDate': _iso(to),
+      'store': {'name': 'Cửa hàng A', 'phoneNumber': '02963000000', 'address': null},
+      'opening': {'principal': 500000, 'interest': 0, 'overdueInterest': 0, 'total': 500000},
+      'closing': {'principal': 1898000, 'interest': 0, 'overdueInterest': 66379, 'total': 1964379},
+      'overdueAmount': 1964379,
+      'lines': [
+        {'date': _iso(from), 'kind': 'PURCHASE', 'reference': 'DH-1', 'detail': '3', 'increase': 1898000, 'decrease': 0, 'balance': 2398000},
+        {'date': _iso(to), 'kind': 'OVERDUE_INTEREST', 'reference': null, 'detail': '12/2026', 'increase': 66379, 'decrease': 0, 'balance': 2464379},
+        {'date': _iso(to), 'kind': 'PAYMENT', 'reference': 'PM-1', 'detail': 'CASH', 'increase': 0, 'decrease': 500000, 'balance': 1964379},
+      ],
+    };
+
+DebtStatement statementOf(DateTime from, DateTime to) =>
+    DebtStatement.fromJson(statementJson(from, to));
 
 DebtExtensionRequest extensionOf(
   String entryId, {

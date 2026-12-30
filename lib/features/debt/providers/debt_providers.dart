@@ -10,6 +10,7 @@ import '../../../core/auth/session_provider.dart';
 import '../../../core/network/api_exception.dart';
 import '../data/debt_models.dart';
 import '../data/debt_repository.dart';
+import '../data/debt_statement.dart';
 
 /// Tài khoản công nợ; null = chưa có. Đổi tài khoản thì tải lại.
 final debtAccountProvider = FutureProvider.autoDispose<DebtAccount?>((ref) {
@@ -57,7 +58,8 @@ final debtSyncProvider = Provider.autoDispose<void>((ref) {
         ..invalidate(debtRepaymentsProvider)
         ..invalidate(allocationPreviewProvider)
         ..invalidate(selectedPreviewProvider)
-        ..invalidate(prepayPreviewProvider);
+        ..invalidate(prepayPreviewProvider)
+        ..invalidate(debtStatementProvider);
     } on ApiException {
       // Keep the last usable snapshot during a temporary loss of connectivity.
     } finally {
@@ -154,6 +156,13 @@ final prepayPreviewProvider = FutureProvider.autoDispose
   await Future<void>.delayed(const Duration(milliseconds: 400));
   if (disposed) throw StateError('superseded');
   return ref.watch(debtRepositoryProvider).prepayPreview(key.entryId, key.amount);
+});
+
+/// Bảng đối chiếu công nợ của một khoảng ngày. Đổi tài khoản thì tải lại.
+final debtStatementProvider = FutureProvider.autoDispose
+    .family<DebtStatement, StatementPeriod>((ref, period) {
+  ref.watch(sessionProvider.select((s) => s.user?.id));
+  return ref.watch(debtRepositoryProvider).statement(period.from, period.to);
 });
 
 /// Làm mới mọi số liệu công nợ sau khi trả nợ / khiếu nại.
