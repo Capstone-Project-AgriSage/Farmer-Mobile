@@ -50,6 +50,7 @@ import '../features/debt/screens/debt_list_screen.dart';
 import '../features/debt/screens/debt_detail_screen.dart';
 import '../features/debt/screens/debt_repay_screen.dart';
 import '../features/debt/screens/debt_history_screen.dart';
+import '../features/debt/screens/debt_statement_screen.dart';
 
 // AI Doctor
 import '../features/ai_doctor/screens/ai_scan_home_screen.dart';
@@ -115,6 +116,7 @@ abstract class AppRoutes {
   static const debtDetail = '/debt/:id';
   static const debtRepay = '/debt/repay';
   static const debtHistory = '/debt/history';
+  static const debtStatement = '/debt/statement';
 
   /// Trả nợ mở chồng lên màn đặt hàng (ngoài khung thanh tab), trả xong quay lại đặt tiếp.
   static const checkoutRepay = '/checkout-repay';
@@ -316,10 +318,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: 'list',
                 builder: (_, __) => const DebtListScreen(),
               ),
-              // 'history' và 'repay' phải đứng trước ':id' kẻo bị coi là mã khoản nợ.
+              // 'history', 'statement' và 'repay' phải đứng trước ':id' kẻo bị coi là mã khoản nợ.
               GoRoute(
                 path: 'history',
                 builder: (_, __) => const DebtHistoryScreen(),
+              ),
+              GoRoute(
+                path: 'statement',
+                builder: (_, __) => const DebtStatementScreen(),
               ),
               GoRoute(
                 path: 'repay',

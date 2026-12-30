@@ -38,6 +38,7 @@ import 'package:farmer_mobile/features/payment/data/pending_payment.dart';
 import 'package:farmer_mobile/features/payment/providers/payment_providers.dart';
 import 'package:farmer_mobile/features/debt/data/debt_repository.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_history_screen.dart';
+import 'package:farmer_mobile/features/debt/screens/debt_statement_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_detail_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_list_screen.dart';
 import 'package:farmer_mobile/features/debt/screens/debt_overview_screen.dart';
@@ -334,6 +335,7 @@ class AppHarness {
           routes: [
             GoRoute(path: 'list', builder: (_, __) => const DebtListScreen()),
             GoRoute(path: 'history', builder: (_, __) => const DebtHistoryScreen()),
+            GoRoute(path: 'statement', builder: (_, __) => const DebtStatementScreen()),
             GoRoute(
               path: 'repay',
               builder: (_, s) => DebtRepayScreen(

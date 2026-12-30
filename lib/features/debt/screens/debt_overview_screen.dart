@@ -94,6 +94,16 @@ class DebtOverviewScreen extends ConsumerWidget {
               label: const Text('Trả nợ'),
             ),
           ],
+          if (a != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('debt_statement'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: () => context.push('/debt/statement'),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Đối chiếu công nợ'),
+            ),
+          ],
           const SizedBox(height: 20),
           const _UpcomingSection(),
           const SizedBox(height: 24),

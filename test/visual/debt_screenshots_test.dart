@@ -160,6 +160,11 @@ void main() {
         await shoot(tester, '${tag}_debt_repay_preview_error');
       });
 
+      testWidgets('đối chiếu công nợ', (tester) async {
+        await open(tester, '/debt/statement');
+        await shoot(tester, '${tag}_debt_statement');
+      });
+
       testWidgets('lịch sử trả nợ', (tester) async {
         await open(tester, '/debt/history');
         await shoot(tester, '${tag}_debt_history');
